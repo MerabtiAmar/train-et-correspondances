@@ -1,5 +1,5 @@
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
-import { accessLinks, assess, combineTimetables, liveRun, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
+import { accessLinks, assess, combineTimetables, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
 const $ = (id) => document.getElementById(id);
@@ -228,10 +228,11 @@ function journeyCard(j, later, tl, now) {
     j.endWalk && `fin ${j.endWalk.mode} depuis ${stationName(j.endWalk.from)} (${j.endWalk.min} min)`,
   ].filter(Boolean).join(" · ");
   const anyLive = j.connections.some((c) => c.source === "live");
-  const details = el("div", { class: "details", hidden: true }, journeyDetails(j, later, tl, now));
+  let details = null; // built on first opening: the "if you miss it" searches take some time
   const card = el("li", { class: "journey" },
     el("button", { type: "button", class: "journey-head", "aria-expanded": "false", onclick: (e) => {
-      details.hidden = !details.hidden;
+      if (!details) card.append(details = el("div", { class: "details" }, journeyDetails(j, later, tl, now)));
+      else details.hidden = !details.hidden;
       e.currentTarget.setAttribute("aria-expanded", String(!details.hidden));
     } },
       el("div", { class: "c-times", "data-tip": `Départ à ${minText(j.dep)} de ${stationName(from)}, arrivée ${across || j.endWalk ? "vers" : "prévue à"} ${minText(j.arr)} à ${stationName(to)}.` },
@@ -246,9 +247,23 @@ function journeyCard(j, later, tl, now) {
           : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
             : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
             : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
-      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
-    details);
+      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))));
   return card;
+}
+
+/** "Si vous la ratez : prochain départ à 10:42 (TER 17613), arrivée à 12:39, soit 1 h 00 plus
+ *  tard." Searched after the details are shown, one connection at a time. */
+function missedText(j, i, tl) {
+  const last = j.legs[j.legs.length - 1];
+  const b = missedPlan(tl, j, i, j.endWalk?.to ?? last.trip.stops[last.to].uic);
+  if (!b) return "aucun autre trajet dans les 4 heures suivantes.";
+  const first = b.legs[0];
+  const leave = first ? first.trip.stops[first.from] : null;
+  const how = b.crossing ? `${modeTitle(b.crossing.mode)}, à tout moment`
+    : `${trainTag(first.trip)}${b.legs.length > 1 ? `, puis ${b.legs.length - 1} correspondance${b.legs.length > 2 ? "s" : ""}` : ""}`;
+  const from = b.startWalk ? ` depuis ${stationName(b.startWalk.to)} (${b.startWalk.mode})` : "";
+  const late = b.arr - j.arr;
+  return `prochain départ à ${minText(leave ? (leave.dep >= 0 ? leave.dep : leave.arr) : b.dep)}${from} (${how}), arrivée à ${minText(b.arr)}${late > 0 ? `, soit ${duration(late)} plus tard` : ", sans retard"}.`;
 }
 
 function steps(j) {
@@ -263,6 +278,12 @@ function steps(j) {
   });
   if (j.endWalk) parts.push(`puis rejoignez ${stationName(j.endWalk.to)} ${j.endWalk.mode} (environ ${j.endWalk.min} min)`);
   return parts.join(", ") + ".";
+}
+
+function planB(j, i, tl) {
+  const text = el("span", {}, "recherche du train suivant…");
+  setTimeout(() => text.replaceChildren(missedText(j, i, tl)), 0); // after the details are painted
+  return el("div", { class: "planb" }, el("strong", {}, "Si vous la ratez : "), text);
 }
 
 /** Journey details as a timeline: each departure and arrival on its own line (time in bold, dot,
@@ -315,7 +336,8 @@ function journeyDetails(j, later, tl, now) {
           el("span", { class: "conn-tags" },
             c.risk === riskiest ? el("span", { class: "badge" }, "la plus risquée") : "",
             el("span", { class: `pill ${reliabilityLabel(1 - c.risk)[1]}` }, `${reliabilityLabel(1 - c.risk)[0]} · ${chance(c)} %`))),
-        el("div", {}, `${riskWords(c.risk)} — ${why}.`))));
+        el("div", {}, `${riskWords(c.risk)} — ${why}.`),
+        planB(j, i, tl))));
   });
   if (j.endWalk) rows.push(walkRow(j.endWalk), stop("arr", j.arr, j.endWalk.to, "arrivée"));
   const out = [el("div", { class: "tl" }, rows)];

@@ -344,6 +344,17 @@ export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
   return list.filter((j) => j.arr - j.dep <= 1.5 * fastest + 60).slice(0, limit);
 }
 
+/** If connection `i` of `journey` is missed (the next train has left without you): the journey
+ *  reaching `to` earliest from that train's station, leaving after its departure (fewer changes on
+ *  ties); null when there is none within the search window. */
+export function missedPlan(tl, journey, i, to) {
+  const leg = journey.legs[i + 1];
+  const at = leg.trip.stops[leg.from];
+  const options = plan(tl, at.uic, to, depMin(at) + 1, 6);
+  if (!options.length) return null;
+  return options.reduce((b, o) => (o.arr < b.arr || (o.arr === b.arr && o.legs.length < b.legs.length) ? o : b));
+}
+
 // ---- risk ----------------------------------------------------------------------------------
 
 /** Booking-time miss rate for a planned gap after a given arriving category (observed rates). */

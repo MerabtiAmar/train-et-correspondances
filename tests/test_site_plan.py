@@ -401,6 +401,40 @@ const out = { hit: [hit.uic, hit.name, hit.idf, hit.lines, hit.weight], nLinks: 
 
 
 @needs_node
+def test_if_you_miss_a_connection_the_next_way_to_the_destination(tmp_path):
+    a, x, y, d = "87000001", "87000002", "87000003", "87000004"
+    tt = {
+        "date": "20261202",
+        "stations": [a, x, y, d],
+        "cats": ["Train TER"],
+        "trips": [
+            ["100", 0, [0, -1, 480, 1, 540, -1]],  # A 08:00 -> X 09:00
+            ["200", 0, [1, -1, 552, 3, 600, -1]],  # X 09:12 -> D 10:00: the connection
+            ["500", 0, [1, -1, 600, 3, 650, -1]],  # X 10:00 -> D 10:50: next direct train
+            ["600", 0, [1, -1, 570, 2, 590, -1]],  # X 09:30 -> Y, Y 09:50 -> D 11:00: earlier
+            ["700", 0, [2, -1, 595, 3, 660, -1]],  #   departure but later arrival
+        ],
+    }
+    alone = {**tt, "trips": tt["trips"][:2]}
+    out = node(
+        """const go = (tt) => {
+  const tl = plan.loadTimetable(tt);
+  const [j] = plan.plan(tl, input.a, input.d, 450).filter((o) => o.legs.length === 2);
+  const b = plan.missedPlan(tl, j, 0, input.d);
+  return b && [b.legs.map((l) => l.trip.train), b.arr, b.arr - j.arr];
+};
+const out = { next: go(input.tt), none: go(input.alone) };""",
+        tmp_path,
+        tt=tt,
+        alone=alone,
+        a=a,
+        d=d,
+    )
+    assert out["next"] == [["500"], 650, 50]  # arrives 10:50 instead of 10:00
+    assert out["none"] is None
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");
