@@ -46,29 +46,34 @@
                     grid-template-columns: 1fr auto; grid-template-areas: "times rel" "dur dur" "trains trains"; }
     .c-times { grid-area: times; } .c-dur { grid-area: dur; font-size: .9rem; } .c-trains { grid-area: trains; } .c-rel { grid-area: rel; text-align: right; }
     .c-times strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-    .lbl { color: var(--muted); font-size: .78rem; font-weight: 400; }
     .jhead { display: none; }
-    .legend { margin: 8px 0 4px; font-size: .9rem; }
-    .legend summary { color: var(--accent); font-weight: 600; cursor: pointer; }
-    .legend dl { margin: 8px 0 0; padding: 10px 12px; background: var(--soft); border-radius: 10px; }
-    .lg-item { display: grid; grid-template-columns: 1fr; gap: 0; margin: 6px 0; }
-    .lg-item dt { font-weight: 600; } .lg-item dd { margin: 0; color: var(--muted); }
+    .rhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .info { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--soft); color: var(--accent); font-size: 1.1rem; }
+    /* tooltips on mouse hover or keyboard focus only; touch screens use the (i) sheet */
+    [data-tip] { position: relative; }
+    @media (hover: hover) and (pointer: fine) {
+      [data-tip]:hover::after, [data-tip]:focus-visible::after {
+        content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+        width: max-content; max-width: 300px; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
+        background: var(--fg); color: var(--bg); font-size: .8rem; font-weight: 400; line-height: 1.4;
+        text-transform: none; letter-spacing: 0; text-align: left; white-space: normal; pointer-events: none;
+      }
+      .c-rel [data-tip]:hover::after, .jhead span:last-child:hover::after, .jhead span:last-child:focus-visible::after { left: auto; right: 0; }
+      .jhead span { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+    }
     @media (min-width: 720px) {
       main { max-width: 900px; }
       .journey-head, .jhead { grid-template-columns: 150px 72px 1fr 170px; grid-template-areas: "times dur trains rel"; }
       .jhead { display: grid; gap: 12px; padding: 10px 15px 0; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
       .jhead span:last-child { text-align: right; }
-      .lbl { display: none; }
-      .lg-item { grid-template-columns: 190px 1fr; gap: 12px; }
     }
-    .pill { align-self: start; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
-    .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
-    .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
-    .leg { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding-top: 12px; }
-    .leg .when { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .conn { margin: 10px 0 0 60px; padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
-    .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
-    .tip { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 4px; font-size: .93rem; }
+    dialog#help { border: none; border-radius: 16px; padding: 18px; max-width: 520px; width: calc(100% - 32px); background: var(--card); color: var(--fg); }
+    dialog#help::backdrop { background: rgba(0,0,0,.45); }
+    dialog#help dt { font-weight: 600; margin-top: 10px; } dialog#help dd { margin: 2px 0 0; color: var(--muted); font-size: .93rem; }
+    dialog#help .close { float: right; border: none; background: none; font-size: 1.5rem; line-height: 1; color: var(--muted); }
+    @media (max-width: 719px) {
+      dialog#help { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: 80vh; }
+    }
     .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
     details > summary { cursor: pointer; font-weight: 600; }
     ul.plain { padding-left: 18px; margin: 10px 0 0; } ul.plain li { margin: 6px 0; }
@@ -126,11 +131,29 @@
       </ul>
     </details>
 
+    <dialog id="help" aria-labelledby="help-title">
+      <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+      <h2 id="help-title">Comment lire les trajets</h2>
+      <dl>
+        <dt>Départ → Arrivée</dt><dd>Heures prévues de départ de votre gare et d'arrivée finale (heure de Paris).</dd>
+        <dt>Durée</dt><dd>Temps total du trajet, correspondance comprise.</dd>
+        <dt>Trains et correspondance</dt><dd>Les trains à prendre dans l'ordre, la gare où changer et le temps prévu pour changer. « En direct +5 min » : retard actuel du premier train.</dd>
+        <dt>Fiabilité</dt><dd>Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés.
+          <span class="low">Fiable</span> : 90 % et plus · <span class="mid">Assez fiable</span> : 75 à 90 % · <span class="high">Risqué</span> : moins de 75 %.
+          Dans l'heure qui précède la correspondance, le calcul utilise les retards en direct de vos trains ; plus tôt, la part des correspondances semblables réussies ces dernières semaines.</dd>
+        <dt>Direct</dt><dd>Pas de correspondance, donc rien à rater. Cela ne dit pas si le train sera à l'heure.</dd>
+      </dl>
+      <p class="muted small">Touchez un trajet pour voir chaque correspondance en détail.</p>
+    </dialog>
+
     <footer>
       <p>Données SNCF Voyageurs, licence ODbL. Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager.
         Projet indépendant, non affilié à la SNCF.</p>
     </footer>
   </main>
+  <script>
+    document.getElementById("help").addEventListener("click", (e) => { if (e.target.id === "help") e.target.close(); });
+  </script>
   <script type="module" src="app/ui.mjs"></script>
 </body>
 </html>

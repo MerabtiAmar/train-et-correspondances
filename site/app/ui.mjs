@@ -133,29 +133,17 @@ function renderJourneys() {
   const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, timetable: tl };
   const now = nowS();
   const assessed = list.map((j) => assess(ctx, j, now));
+  const tip = (text, label) => el("span", { "data-tip": text, tabindex: "0" }, label);
   show("results",
-    el("p", { class: "muted" }, `${stationName(state.from.uic)} → ${stationName(state.to.uic)} · touchez un trajet pour le détail`),
-    legend(),
-    el("div", { class: "jhead", "aria-hidden": "true" },
-      el("span", {}, "Départ → Arrivée"), el("span", {}, "Durée"), el("span", {}, "Trains et correspondance"), el("span", {}, "Fiabilité")),
+    el("div", { class: "rhead" },
+      el("span", { class: "muted" }, `${stationName(state.from.uic)} → ${stationName(state.to.uic)} · touchez un trajet pour le détail`),
+      el("button", { type: "button", class: "info", "aria-label": "Comment lire ces résultats", onclick: () => $("help").showModal() }, "ⓘ")),
+    el("div", { class: "jhead" },
+      tip("Heures prévues de départ de votre gare et d'arrivée finale (heure de Paris).", "Départ → Arrivée"),
+      tip("Temps total du trajet, correspondance comprise.", "Durée"),
+      tip("Les trains à prendre dans l'ordre, la gare où changer et le temps prévu pour changer. « En direct +5 min » : retard actuel du premier train.", "Trains et correspondance"),
+      tip("Chance d'avoir toutes vos correspondances (3 min pour changer de quai, suppressions comprises). Vert : 90 % et plus · orange : 75 à 90 % · rouge : moins de 75 %.", "Fiabilité")),
     el("ul", { class: "journeys" }, assessed.map((j, i) => journeyCard(j, assessed.slice(i + 1), tl, now))));
-}
-
-/** What each piece of a journey means. Open by default where there is room (desktop). */
-function legend() {
-  const wide = window.matchMedia("(min-width: 720px)").matches;
-  const item = (term, text) => el("div", { class: "lg-item" }, el("dt", {}, term), el("dd", {}, text));
-  return el("details", { class: "legend", open: wide },
-    el("summary", {}, "Comment lire ces résultats"),
-    el("dl", {},
-      item("Départ → Arrivée", "Heures prévues au départ de votre gare et à l'arrivée finale (heure de Paris)."),
-      item("Durée", "Temps total du trajet, correspondance comprise."),
-      item("Trains et correspondance", "Les trains à prendre, dans l'ordre, puis la gare où changer et le temps prévu entre l'arrivée du premier et le départ du second. « En direct +5 min » : retard actuel du premier train."),
-      item("Fiabilité", el("span", {},
-        "Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés. ",
-        el("span", { class: "low" }, "Fiable"), " : 90 % et plus · ", el("span", { class: "mid" }, "Assez fiable"), " : 75 à 90 % · ",
-        el("span", { class: "high" }, "Risqué"), " : moins de 75 %. Dans l'heure qui précède la correspondance, le calcul utilise les retards en direct de vos trains ; plus tôt, c'est la part des correspondances semblables (même marge, même type de train) réussies ces dernières semaines.")),
-      item("Direct", "Pas de correspondance, donc pas de risque d'en rater une. Cela ne dit pas si le train sera à l'heure.")));
 }
 
 function trainTag(trip) {
@@ -185,20 +173,28 @@ function journeyCard(j, later, tl, now) {
       details.hidden = !details.hidden;
       e.currentTarget.setAttribute("aria-expanded", String(!details.hidden));
     } },
-      el("div", { class: "c-times" },
-        el("span", { class: "lbl" }, "Départ "), el("strong", {}, minText(j.dep)), " → ",
-        el("span", { class: "lbl" }, "arrivée "), el("strong", {}, minText(j.arr))),
-      el("div", { class: "c-dur muted" }, el("span", { class: "lbl" }, "Durée "), duration(j.arr - j.dep)),
-      el("div", { class: "c-trains" }, j.legs.map((l) => trainTag(l.trip)).join(" puis "),
+      el("div", { class: "c-times", "data-tip": `Départ prévu à ${minText(j.dep)} de ${stationName(first.trip.stops[first.from].uic)}, arrivée prévue à ${minText(j.arr)} à ${stationName(j.legs[j.legs.length - 1].trip.stops[j.legs[j.legs.length - 1].to].uic)}.` },
+        el("strong", {}, minText(j.dep)), " → ", el("strong", {}, minText(j.arr))),
+      el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${direct ? "" : ", correspondance comprise"}.` }, duration(j.arr - j.dep)),
+      el("div", { class: "c-trains", "data-tip": steps(j) }, j.legs.map((l) => trainTag(l.trip)).join(" puis "),
         el("div", { class: "muted small" }, change,
           live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")),
       el("div", { class: "c-rel" }, el("span", {
         class: `pill ${tone}`,
-        title: direct ? "Sans correspondance : aucun risque d'en rater une."
-          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir votre correspondance (${j.connections[0].source === "live" ? "d'après les retards en direct" : "d'après les correspondances semblables des dernières semaines"}).`,
+        "data-tip": direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
+          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir votre correspondance, ${j.connections[0].source === "live" ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.`,
       }, direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
     details);
   return card;
+}
+
+function steps(j) {
+  return j.legs.map((l, i) => {
+    const a = l.trip.stops[l.from];
+    const b = l.trip.stops[l.to];
+    const verb = i === 0 ? "Prenez" : "puis";
+    return `${verb} le ${trainTag(l.trip)} de ${stationName(a.uic)} (${minText(a.dep >= 0 ? a.dep : a.arr)}) à ${stationName(b.uic)} (${minText(b.arr >= 0 ? b.arr : b.dep)})`;
+  }).join(", ") + ".";
 }
 
 function journeyDetails(j, later, tl, now) {
