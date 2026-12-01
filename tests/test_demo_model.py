@@ -169,3 +169,33 @@ const out = { features: r.connections.map((c) => c.features), trains: r.connecti
         assert (got is None and want is None) or got == pytest.approx(want), f
     assert js["known_delay_a"] == 7.0 and js["slack_now"] == pytest.approx(0.0)
     assert js["has_known_b"] == 0 and js["hour"] == pytest.approx(10.0) and js["weekday"] == 3
+
+
+@needs_node
+def test_js_station_views(tmp_path):
+    t8 = int(datetime(2026, 11, 25, 8, 0, tzinfo=UTC).timestamp())
+    msg = feed(t8)
+    m = 60
+    trip_entity(msg, trip_id=TA, start_date="20261125", stops=[
+        stop(stop_point("87000001"), 1, d_delay=7 * m, d_time=t8 + 7 * m),
+        stop(stop_point("87000002"), 2, a_delay=9 * m, a_time=t8 + 69 * m, d_delay=9 * m, d_time=t8 + 71 * m),
+        stop(stop_point("87000003"), 3, a_delay=9 * m, a_time=t8 + 129 * m),
+    ])  # fmt: skip
+    trip_entity(msg, trip_id=TB, start_date="20261125", stops=[
+        stop(stop_point("87000002"), 1, d_delay=0, d_time=t8 + 70 * m),
+        stop(stop_point("87000009"), 2, a_delay=0, a_time=t8 + 100 * m),
+    ])  # fmt: skip
+    out = run_node(
+        """const f = core.decodeFeed(Uint8Array.from(input.bytes));
+const arr = core.arrivalsAt(f, "87000002", input.now, 60);
+const out = { arrivals: arr.map((a) => [a.train, a.plannedArr, a.state.knownDelay, a.originUic, a.destinationUic]),
+  origin: core.arrivalsAt(f, "87000001", input.now, 60).length,
+  busiest: core.busiestStations(f, input.now, 5, 60) };""",
+        {"bytes": list(msg.SerializeToString()), "now": t8 + 30 * m},
+        tmp_path,
+    )
+    # A arrives at S at 09:00 planned (7 min late so far); B starts at S, so it is no arrival there
+    assert out["arrivals"] == [["100", t8 + 60 * m, 7, "87000001", "87000003"]]
+    assert out["origin"] == 0  # a train's origin is not an arrival
+    # within the next hour only S receives a train (A reaches 87000003 at 10:00, B 87000009 at 09:40)
+    assert out["busiest"] == [["87000002", 1]]

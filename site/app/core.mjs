@@ -196,14 +196,66 @@ export function parisClock(epochSec) {
 }
 
 /** Connections from train A at station `uic`: departures 5-30 min after A's planned arrival. */
-export function connections(feed, trainA, uic, now, spec) {
+const prepared = new WeakMap();
+
+/** Enriched trips + index uic -> [trip, stop index], computed once per decoded feed. */
+export function prepare(feed) {
+  let p = prepared.get(feed);
+  if (p) return p;
   const trips = feed.trips.map(enrich);
-  const runsA = trips.filter((t) => t.train === trainA);
+  const byUic = new Map();
+  for (const t of trips) {
+    t.published = isPublishedTrain(t);
+    t.stops.forEach((s, i) => {
+      if (!s.uic) return;
+      if (!byUic.has(s.uic)) byUic.set(s.uic, []);
+      byUic.get(s.uic).push([t, i]);
+    });
+  }
+  p = { trips, byUic };
+  prepared.set(feed, p);
+  return p;
+}
+
+const arrivalTime = (s) => s.plannedArr ?? s.planned;
+
+/** Trains of the published plan arriving at `uic` (not their origin) within the next
+ *  `horizonMin` minutes (or arrived in the last 5), with their current state. */
+export function arrivalsAt(feed, uic, now, horizonMin = 60) {
+  const out = [];
+  for (const [t, i] of prepare(feed).byUic.get(uic) ?? []) {
+    if (i === 0 || !t.published || !t.train) continue;
+    const at = arrivalTime(t.stops[i]);
+    if (at == null || at < now - 300 || at > now + horizonMin * 60) continue;
+    out.push({
+      train: t.train, tripId: t.tripId, category: t.stops[i].category ?? categoryOf(t.stops[0]?.stopId),
+      originUic: t.stops[0]?.uic, destinationUic: t.stops[t.stops.length - 1]?.uic, plannedArr: at,
+      cancelled: t.cancelled || t.stops[i].skipped, state: runState(t.stops, i, at, now),
+    });
+  }
+  return out.sort((a, b) => a.plannedArr - b.plannedArr);
+}
+
+/** Stations with the most arrivals of published trains in the next `horizonMin` minutes. */
+export function busiestStations(feed, now, limit = 12, horizonMin = 60) {
+  const counts = [];
+  for (const [uic, entries] of prepare(feed).byUic) {
+    let n = 0;
+    for (const [t, i] of entries) {
+      const at = arrivalTime(t.stops[i]);
+      if (i > 0 && t.published && at != null && at >= now && at <= now + horizonMin * 60) n++;
+    }
+    if (n) counts.push([uic, n]);
+  }
+  return counts.sort((a, b) => b[1] - a[1]).slice(0, limit);
+}
+
+export function connections(feed, trainA, uic, now, spec) {
+  const entries = prepare(feed).byUic.get(uic) ?? [];
   let best = null;
-  for (const run of runsA) {
-    const k = run.stops.findIndex((s, i) => i > 0 && s.uic === uic);
-    if (k < 0) continue;
-    const t = run.stops[k].plannedArr ?? run.stops[k].planned;
+  for (const [run, k] of entries) {
+    if (run.train !== trainA || k === 0) continue;
+    const t = arrivalTime(run.stops[k]);
     if (t == null) continue;
     if (!best || Math.abs(t - now) < Math.abs(best.t - now)) best = { run, k, t };
   }
@@ -214,10 +266,9 @@ export function connections(feed, trainA, uic, now, spec) {
   const minutesToArrival = (tArr - now) / 60;
   const { hour, weekday } = parisClock(tArr);
   const out = [];
-  for (const b of trips) {
-    if (b.train === trainA || b.tripId === a.tripId || !isPublishedTrain(b)) continue;
-    const kB = b.stops.findIndex((s, i) => i < b.stops.length - 1 && s.uic === uic);
-    if (kB < 0) continue;
+  for (const [b, kB] of entries) {
+    if (b.train === trainA || b.tripId === a.tripId || !b.published) continue;
+    if (kB >= b.stops.length - 1) continue;
     const stopB = b.stops[kB];
     const tDep = stopB.plannedDep ?? stopB.planned;
     if (tDep == null) continue;

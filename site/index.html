@@ -7,55 +7,78 @@
   <meta name="description" content="Vais-je avoir ma correspondance ? Risque calculé en direct à partir des données ouvertes SNCF.">
   <style>
     :root { --bg: #f7f7f5; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
-            --low: #1f8a4c; --mid: #b26b00; --high: #c0392b; --chip: #eef3f0; }
+            --low: #1f8a4c; --mid: #b26b00; --high: #c0392b; --chip: #eef3f0; --sel: #e6f2ec; }
     @media (prefers-color-scheme: dark) {
       :root { --bg: #151614; --fg: #ececea; --muted: #a3a39d; --card: #1e1f1c; --accent: #4fc49b; --line: #33342f;
-              --low: #4fc49b; --mid: #f0a43a; --high: #ff7b6b; --chip: #26302b; }
+              --low: #4fc49b; --mid: #f0a43a; --high: #ff7b6b; --chip: #26302b; --sel: #22302a; }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 720px; margin: 0 auto; padding: 40px 16px 32px; }
-    h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 10px; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
+    h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 8px; }
     h2 { font-size: 1.05rem; margin: 0 0 10px; color: var(--accent); }
-    p { margin: 0 0 12px; }
-    .lead { font-size: 1.08rem; color: var(--muted); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 22px 0; }
-    form { display: flex; gap: 8px; flex-wrap: wrap; }
-    input { flex: 1 1 180px; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    p { margin: 0 0 10px; }
+    .lead { color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    input { flex: 1 1 200px; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
     button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--accent); }
-    #go { padding: 10px 18px; background: var(--accent); color: #fff; }
-    #go:disabled { opacity: .5; cursor: default; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { padding: 6px 10px; background: var(--chip); color: var(--fg); border-color: var(--line); }
+    .primary { padding: 10px 16px; background: var(--accent); color: #fff; }
+    .link { border: none; background: none; color: var(--accent); padding: 0; text-decoration: underline; font-size: .92rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+    .chip { padding: 6px 10px; background: var(--chip); color: var(--fg); border-color: var(--line); font-size: .93rem; }
     .chip:hover { border-color: var(--accent); }
-    .muted { color: var(--muted); font-size: .92rem; }
+    .muted { color: var(--muted); font-size: .9rem; }
     .warn { color: var(--mid); }
-    .conns { list-style: none; padding: 0; margin: 12px 0; }
-    .conn { display: grid; grid-template-columns: 56px 1fr 150px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .list { list-style: none; padding: 0; margin: 8px 0 12px; }
+    .item { display: grid; grid-template-columns: 54px 1fr 150px; gap: 10px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); border-radius: 6px; }
+    #live .item { grid-template-columns: 1fr 150px; }
+    #arrivals .item { grid-template-columns: 54px 1fr; }
+    .clickable { cursor: pointer; }
+    .clickable:hover, .selected { background: var(--sel); }
     .when { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .risk { font-size: .9rem; font-weight: 600; }
+    .risk { font-size: .88rem; font-weight: 600; }
     .bar { display: block; height: 6px; background: var(--line); border-radius: 3px; margin-bottom: 4px; overflow: hidden; }
     .bar > span { display: block; height: 100%; background: currentColor; }
     .low { color: var(--low); } .mid { color: var(--mid); } .high { color: var(--high); }
-    @media (max-width: 520px) { .conn { grid-template-columns: 52px 1fr; } .risk { grid-column: 2; } }
-    ul.facts { margin: 0; padding-left: 20px; } ul.facts li { margin: 6px 0; }
-    footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 28px; }
+    details { margin-top: 6px; } summary { cursor: pointer; color: var(--muted); font-size: .92rem; }
+    @media (max-width: 560px) {
+      .item, #live .item { grid-template-columns: 50px 1fr; }
+      #live .item { grid-template-columns: 1fr; }
+      .item .risk { grid-column: 2; } #live .item .risk { grid-column: 1; }
+    }
+    ul.facts { margin: 0; padding-left: 20px; } ul.facts li { margin: 5px 0; }
+    footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 24px; }
   </style>
 </head>
 <body>
   <main>
     <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
-    <p class="lead">Entrez le numéro de votre train : on calcule, avec les retards en temps réel, le risque de rater
-      chaque correspondance possible à la gare où vous changez.</p>
+    <p class="lead">Le risque de rater chaque correspondance, recalculé avec les retards SNCF en temps réel.</p>
+    <p id="status" class="muted">Chargement…</p>
 
     <div class="card">
-      <h2>Démo en direct</h2>
-      <form id="search">
-        <input id="train" inputmode="numeric" autocomplete="off" placeholder="Numéro du train (ex. 6211, 17423)" aria-label="Numéro du train">
-        <button id="go" type="submit" disabled>Chercher</button>
+      <h2>En direct maintenant</h2>
+      <p class="muted">Les correspondances les plus menacées en ce moment dans les grandes gares. Touchez-en une pour le détail.</p>
+      <div id="live"><p class="muted">Calcul en cours…</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Je change de train à…</h2>
+      <form id="station-form">
+        <input id="station" list="stations" autocomplete="off" placeholder="Nom de la gare (ex. Lyon Part Dieu)" aria-label="Gare de correspondance">
+        <datalist id="stations"></datalist>
+        <button class="primary" type="submit">Voir les trains</button>
       </form>
-      <p id="status" class="muted" style="margin-top:12px">Chargement du modèle…</p>
-      <div id="stops"></div>
+      <div id="quick" class="chips"></div>
+      <details>
+        <summary>Je connais le numéro de mon train</summary>
+        <form id="train-form" style="margin-top:8px">
+          <input id="train" inputmode="numeric" autocomplete="off" placeholder="Numéro du train" aria-label="Numéro du train">
+          <button class="primary" type="submit">Chercher</button>
+        </form>
+      </details>
+      <div id="arrivals"></div>
       <div id="result"></div>
     </div>
 
@@ -66,7 +89,7 @@
         <li>Avec 5 à 9 minutes de marge en arrivant d'un TGV, <strong>1 sur 4</strong> est manquée.</li>
         <li>Au-delà de 10 minutes de marge, la plupart des échecs viennent d'une suppression de train.</li>
       </ul>
-      <div id="model-info" class="muted" style="margin-top:12px"></div>
+      <p id="model-info" class="muted" style="margin-top:10px"></p>
     </div>
 
     <footer>
