@@ -6,7 +6,7 @@ Collector in production since 2026-11-16 on its own VM `tc-collector` (`ssh tc-v
 Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
 - booking time: LightGBM +4-5 % Brier vs B0 (gate not reached); TabPFN-3 benchmark only (group `bench`);
 - same-day connection risk: plan gate met at 60/30/15 min before (both folds);
-- **site (Cloudflare Worker `train-correspondances`, `site/`)**: From / To / When, journeys by RAPTOR
+- **site (Cloudflare Worker `train-correspondances`, `site/`)**: From/To/When, timeline details, RAPTOR
   (any number of changes, short walks, Ile-de-France crossings by metro/RER/tram hour by hour from
   the IDFM GTFS, Licence Mobilités; ADR 0008-0009), next day in the evening; reliability per journey:
   live model within 60 min (core.mjs == Python, tested), else observed miss rate for that margin.

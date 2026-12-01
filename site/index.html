@@ -19,6 +19,7 @@
     h2 { font-size: 1rem; margin: 0; }
     p { margin: 0 0 8px; }
     .muted { color: var(--muted); } .small { font-size: .85rem; }
+    a { color: var(--accent); }
     .warn { color: var(--mid); }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; }
     label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
@@ -77,9 +78,25 @@
     .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
     .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
     .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
-    .leg { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding-top: 12px; }
-    .leg .when { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .conn { margin: 10px 0 0 60px; padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
+    /* journey timeline: time | rail (line + dots) | station, ride or change */
+    .tl { padding-top: 10px; }
+    .tl-row { display: grid; grid-template-columns: 50px 18px 1fr; column-gap: 10px; }
+    .tl-time { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; padding: 3px 0; }
+    .tl-place { font-weight: 600; padding: 3px 0; }
+    .tl-body { padding: 4px 0 12px; font-size: .93rem; color: var(--muted); }
+    .tl-ride { min-height: 34px; }
+    .tl-body strong { color: var(--fg); }
+    .tl-rail { position: relative; }
+    .tl-rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
+    .tl-dep .tl-rail::before { top: 50%; }
+    .tl-arr .tl-rail::before { bottom: 50%; }
+    .tl-dep .tl-rail::after, .tl-arr .tl-rail::after {
+      content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+      box-sizing: border-box; border-radius: 50%; border: 3px solid var(--accent); background: var(--card);
+    }
+    .tl-change .tl-rail::before { width: 0; margin-left: -1px; background: none; border-left: 3px dotted var(--muted); }
+    .tl-change .conn { margin: 6px 0; }
+    .conn { padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
     .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
     .tip { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 4px; font-size: .93rem; }
     .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
