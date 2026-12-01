@@ -145,9 +145,11 @@ export function combineTimetables(today, next) {
 const depMin = (s) => (s.dep >= 0 ? s.dep : s.arr);
 const arrMin = (s) => (s.arr >= 0 ? s.arr : s.dep);
 
-export const MAX_TRIPS = 4; // up to 3 changes
+// Safety net only: on the real timetable nothing new is found beyond 6 trains (5 changes),
+// and rounds stop by themselves once no station is reached earlier.
+export const MAX_TRIPS = 8;
 const MAX_WAIT = 240; // longest wait at a change, minutes
-const PREFER_FEWER = 20; // fewer changes win when arriving at most this much later
+const CHANGE_COST = 20; // each change counts as 20 more minutes when choosing between options
 
 function lowerBound(list, minute) {
   let lo = 0;
@@ -229,8 +231,8 @@ function raptorFrom(tl, first, k0, to, maxTrips) {
 }
 
 /** Journeys from -> to leaving at or after `afterMin` (minutes since the timetable's midnight):
- *  up to `maxTrips` trains (3 changes), changes of at least 5 min. For each first train the
- *  option with the fewest changes arriving within 20 min of the earliest is kept; then journeys
+ *  up to `maxTrips` trains, changes of at least 5 min. For each first train the option with the
+ *  lowest arrival + 20 min per change is kept (fewer changes on ties); then journeys
  *  beaten on departure, arrival and number of changes at once, or longer than 1.5 x the fastest
  *  + 1 h, are dropped. */
 export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
@@ -241,8 +243,9 @@ export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
     if (d < 0 || d < afterMin || d > afterMin + WINDOW_MIN || k >= t.stops.length - 1) continue;
     const options = raptorFrom(tl, t, k, to, maxTrips);
     if (!options.length) continue;
-    const earliest = Math.min(...options.map((o) => o.arr));
-    found.push(options.find((o) => o.arr <= earliest + PREFER_FEWER));
+    // options come by number of trains: strict < keeps the simpler one on ties
+    const cost = (o) => o.arr + CHANGE_COST * (o.legs.length - 1);
+    found.push(options.reduce((b, o) => (cost(o) < cost(b) ? o : b)));
   }
   const beats = (o, j) => o.dep >= j.dep && o.arr <= j.arr && o.legs.length <= j.legs.length
     && (o.dep > j.dep || o.arr < j.arr || o.legs.length < j.legs.length);

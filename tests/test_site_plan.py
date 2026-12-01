@@ -147,6 +147,41 @@ const out = { multi: run(input.multi), capped: run(input.multi, 2), fewer: run(i
 
 
 @needs_node
+def test_plan_has_no_practical_cap_and_each_change_costs_20_minutes(tmp_path):
+    # five trains in a row, 10-min changes: S0 08:00 -> S5 10:20
+    chain = {
+        "date": "20261202",
+        "stations": [f"8700001{i}" for i in range(6)],
+        "cats": ["Train TER"],
+        "trips": [
+            [str(i + 1), 0, [i, -1, 480 + 30 * i, i + 1, 500 + 30 * i, -1]] for i in range(5)
+        ],
+    }
+
+    def first_runs_on_to_s5(arrival: int) -> dict:  # train 1 also reaches S5 without change
+        return {
+            **chain,
+            "trips": [["1", 0, [0, -1, 480, 1, 500, 501, 5, arrival, -1]], *chain["trips"][1:]],
+        }
+
+    out = node(
+        """const fmt = (j) => [j.dep, j.arr, j.legs.map((l) => l.trip.train)];
+const run = (tt, max) => plan.plan(plan.loadTimetable(tt), "87000010", "87000015", 450, 6, max).map(fmt);
+const out = { chain: run(input.chain), capped: run(input.chain, 4),
+  slowDirect: run(input.d690), slowerDirect: run(input.d710) };""",
+        tmp_path,
+        chain=chain,
+        d690=first_runs_on_to_s5(690),  # 70 min later, 4 changes fewer: 690 < 620 + 4 x 20
+        d710=first_runs_on_to_s5(710),  # 90 min later: the 4 changes are worth it
+    )
+    five = [480, 620, ["1", "2", "3", "4", "5"]]
+    assert out["chain"] == [five]
+    assert out["capped"] == []
+    assert out["slowDirect"] == [[480, 690, ["1"]]]
+    assert out["slowerDirect"] == [five]
+
+
+@needs_node
 def test_plan_crosses_midnight_with_the_next_days_timetable(tmp_path):
     today = _with_trip(TT_MULTI, ["80", 0, [0, -1, 1410, 1, 1430, -1]])  # A 23:30 -> B 23:50
     tomorrow = {

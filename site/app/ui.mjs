@@ -146,7 +146,7 @@ function renderJourneys() {
   const { tl, list } = state.journeys;
   if (!list.length) {
     return show("results", el("p", { class: "muted" },
-      `Aucun trajet (direct ou jusqu'à 3 correspondances) de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} au départ dans les 4 heures qui suivent.`));
+      `Aucun trajet de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} au départ dans les 4 heures qui suivent.`));
   }
   const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, timetable: tl };
   const now = nowS();
