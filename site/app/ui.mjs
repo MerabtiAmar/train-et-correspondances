@@ -34,10 +34,14 @@ const stationsData = () => (state.stationsP ??= fetch("geo/stations.json").then(
 
 async function timetableFor(day) {
   if (!state.tables[day]) {
-    const [res, stations] = await Promise.all([fetch(`geo/timetable-${day}.json`), stationsData()]);
+    const [res, stations, idf] = await Promise.all([
+      fetch(`geo/timetable-${day}.json`),
+      stationsData(),
+      // Île-de-France crossing times (optional: a rough rule is used without them)
+      fetch(`geo/idf-${day}.json`).then((r) => (r.ok ? r.json() : null), () => null),
+    ]);
     if (!res.ok) throw new Error(`horaires du ${day.slice(6)}/${day.slice(4, 6)} pas encore publiés`);
-    state.transfers ??= stationTransfers(stations);
-    state.tables[day] = loadTimetable(await res.json(), state.transfers);
+    state.tables[day] = loadTimetable(await res.json(), stationTransfers(stations, idf));
   }
   return state.tables[day];
 }

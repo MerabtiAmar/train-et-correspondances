@@ -1,5 +1,5 @@
 # Nightly: retrain the same-day connection model on the public HF archive and publish it to the
-# site (site/model, site/geo). Cloudflare redeploys the site on the resulting push. No secret:
+# site (site/model, site/geo), with Ile-de-France crossing times from the IDFM GTFS. Cloudflare redeploys the site on the resulting push. No secret:
 # the dataset is public and the push uses the built-in GITHUB_TOKEN.
 name: nightly-model
 
@@ -38,6 +38,12 @@ jobs:
         run: >
           uv run python -m tc.learn.demo_model --download --repo "$HF_REPO"
           --data "$RUNNER_TEMP/hf" --out site
+
+      - name: Ile-de-France crossing times (IDFM GTFS, Licence Mobilites)
+        continue-on-error: true # keep the site working (rough rule) if IDFM is unavailable
+        run: >
+          uv run python -m tc.learn.idf_crossings --download
+          --gtfs "$RUNNER_TEMP/idfm/IDFM-gtfs.zip" --site site
 
       - name: Publish if changed
         run: |

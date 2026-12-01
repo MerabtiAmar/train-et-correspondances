@@ -4,8 +4,13 @@
   `https://data.iledefrance-mobilites.fr/explore/dataset/offre-horaires-tc-gtfs-idfm/files/a925e164271e4bca93433756d6a340d1/download/`
   -> `IDFM-gtfs.zip`, 151 MB zipped, 1.3 GB unzipped (stop_times.txt 1.0 GB, shapes 132 MB,
   trips 62 MB, object_codes_extension 103 MB). Plain GET, no account.
-- Licence: ODbL according to IDFM's own GTFS documentation and the Mobility Database entry
-  (not yet read on the dataset page itself: confirm before publishing derived data). Updated about
+- Licence (dataset metadata, API v2 `license`): **Licence Mobilités**, not ODbL (older IDFM docs
+  say ODbL). Text: https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm (V 03.02.2021, read 2026-12-01).
+  Obligations for us: reuse compatible with public mobility policy (5.2); public use of a result
+  must say "Contient des informations de <dataset + link>, présentement mises à disposition aux
+  conditions de la « Licence Mobilités » <link>" (5.4); derived databases used publicly keep the
+  same licence (5.5) and their content or method must be available for free online (5.8). The
+  licensor may require identification (4.1): the download is anonymous today. Updated about
   twice a week; covers the next ~3-4 weeks.
 - Rail modes on a weekday (2026-12-02): route_type 1 metro 16 routes / 11 814 trips, 2 RER +
   Transilien 24 routes / 5 247 trips, 0 tram 17 routes / 6 316 trips, 7 funicular 1 / 1 110 trips;

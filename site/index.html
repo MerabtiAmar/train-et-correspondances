@@ -135,7 +135,7 @@
         <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
         <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct.</li>
         <li>Plus tôt, on indique la part de correspondances ratées observée pour la même marge et le même type de train (11 % en moyenne ; au-delà de 10 minutes de marge, surtout à cause de suppressions).</li>
-        <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare (à pied si moins de 700 m, en métro entre gares parisiennes : 25 min + 4 min par km, avant la marge) . Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
+        <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare : à pied si moins de 700 m, et en Île-de-France en métro, RER, Transilien ou tram, avec des temps calculés chaque nuit heure par heure à partir des horaires Île-de-France Mobilités (marche dans les gares et attente comprises, pire cas de l'heure). Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
       </ul>
     </details>
 
@@ -155,7 +155,7 @@
     </dialog>
 
     <footer>
-      <p>Données SNCF Voyageurs, licence ODbL. Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager.
+      <p>Données SNCF Voyageurs, licence ODbL. Contient des informations des <a href="https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/offre-horaires-tc-gtfs-idfm">horaires prévus des transports en commun d'Île-de-France (GTFS Datahub)</a>, présentement mises à disposition aux conditions de la « <a href="https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm">Licence Mobilités</a> ». Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager.
         Projet indépendant, non affilié à la SNCF.</p>
     </footer>
   </main>

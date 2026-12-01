@@ -5,6 +5,11 @@ rail connection holds, as calibrated probabilities.
 
 Données SNCF Voyageurs, licence ODbL.
 
+The site's Île-de-France crossing times (`site/geo/idf-*.json`) contain information from the
+[planned timetables of Île-de-France public transport (GTFS Datahub)](https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/offre-horaires-tc-gtfs-idfm),
+made available under the [Licence Mobilités](https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm);
+those derived files are published under the same licence.
+
 This repository currently holds **Phase 0: the GTFS-RT collector**. The real-time feed only covers
 the next 60 minutes, so every day that is not archived is lost: the collector polls Trip Updates
 and Service Alerts every 2 minutes, reduces them at source, and publishes one daily archive to a

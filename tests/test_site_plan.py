@@ -259,6 +259,44 @@ const out = { links: Object.fromEntries([...tr].map(([k, v]) => [k, v.map(([u, m
 
 
 @needs_node
+def test_ile_de_france_crossing_times_depend_on_the_hour(tmp_path):
+    stations = {
+        "87000001": ["Origine", 47.0, 1.0],
+        "87113001": ["Paris Est", 48.8768, 2.3592],
+        "87547000": ["Paris Austerlitz", 48.8424, 2.3653],
+        "87000004": ["Destination", 45.0, 4.0],
+    }
+    hours = [None] * 24
+    hours[9] = 30  # arriving at Paris Est between 09:00 and 09:59: 30 min to Austerlitz
+    idf = {"stations": ["87113001", "87547000"], "links": [[0, 1, "en métro 5", hours]]}
+
+    def tt(arrival: int) -> dict:  # origin -> Paris Est at `arrival`; Austerlitz 09:40 -> D
+        return {
+            "date": "20261202",
+            "stations": ["87000001", "87113001", "87547000", "87000004"],
+            "cats": ["Train TER"],
+            "trips": [["10", 0, [0, -1, 480, 1, arrival, -1]], ["20", 0, [2, -1, 580, 3, 640, -1]]],
+        }
+
+    out = node(
+        """const go = (tt, idf) => plan.plan(plan.loadTimetable(tt, plan.stationTransfers(input.stations, idf)),
+  "87000001", "87000004", 450).map((j) => [j.legs.map((l) => l.trip.train), j.gaps, j.legs[1]?.walk]);
+const links = (idf) => [...plan.stationTransfers(input.stations, idf).get("87113001") ?? []].map(([u, m, mode]) => [u, mode]);
+const out = { at0900: go(input.at0900, input.idf), at0850: go(input.at0850, input.idf),
+  withIdf: links(input.idf), withoutIdf: links(null) };""",
+        tmp_path,
+        stations=stations,
+        idf=idf,
+        at0900=tt(540),
+        at0850=tt(530),
+    )
+    assert out["at0900"] == [[["10", "20"], [10], {"min": 30, "mode": "en métro 5"}]]
+    assert out["at0850"] == []  # 08:xx: no crossing time published for that hour
+    assert out["withIdf"] == [["87547000", "en métro 5"]]  # nightly times replace the rough rule
+    assert out["withoutIdf"] == [["87547000", "en métro"]]
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");

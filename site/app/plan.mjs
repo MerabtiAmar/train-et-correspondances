@@ -72,8 +72,11 @@ function haversineKm(a, b) {
 }
 
 /** uic -> [[uic2, minutes, mode]]: changing station on foot when less than 700 m apart
- *  (8 min + 12 min/km), by metro between Paris terminals (25 min + 4 min/km). */
-export function stationTransfers(stations) {
+ *  (8 min + 12 min/km), and across Île-de-France by metro / RER / Transilien / tram with the
+ *  nightly hour-by-hour times of `idf` (geo/idf-YYYYMMDD.json; minutes is then an array of 24,
+ *  null = not offered that hour). Without `idf`, a rough rule links Paris terminals
+ *  (25 min + 4 min/km). */
+export function stationTransfers(stations, idf = null) {
   const list = Object.entries(stations)
     .filter(([, v]) => v[1] != null && v[2] != null)
     .map(([uic, [name, lat, lon]]) => ({ uic, paris: name.startsWith("Paris "), lat, lon }))
@@ -89,12 +92,13 @@ export function stationTransfers(stations) {
       const b = list[j];
       const km = haversineKm(a, b);
       const link = km <= WALK_KM ? [Math.round(8 + 12 * km), "à pied"]
-        : a.paris && b.paris && km <= PARIS_KM ? [Math.round(25 + 4 * km), "en métro"] : null;
+        : !idf && a.paris && b.paris && km <= PARIS_KM ? [Math.round(25 + 4 * km), "en métro"] : null;
       if (!link) continue;
       add(a.uic, b.uic, ...link);
       add(b.uic, a.uic, ...link);
     }
   }
+  for (const [i, j, mode, hours] of idf?.links ?? []) add(idf.stations[i], idf.stations[j], hours, mode);
   return out;
 }
 
@@ -171,7 +175,9 @@ function raptorFrom(tl, first, k0, to, maxTrips) {
   const results = [];
   const walkOn = (reached) => { // journeys end on a train: no walking to the destination
     for (const [uic, lab] of [...reached]) {
-      for (const [v, min, mode] of tl.transfers?.get(uic) ?? []) {
+      for (const [v, minutes, mode] of tl.transfers?.get(uic) ?? []) {
+        const min = typeof minutes === "number" ? minutes : minutes[Math.floor(lab.arr / 60) % 24];
+        if (min == null) continue;
         const a = lab.arr + min;
         if (v === to || a >= (best.get(to) ?? Infinity) || a >= (best.get(v) ?? Infinity)) continue;
         best.set(v, a);

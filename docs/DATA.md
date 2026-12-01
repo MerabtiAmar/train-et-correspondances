@@ -109,6 +109,16 @@ to re-run a better parser later. Decode with `gzip.decompress` then `FeedMessage
 including the edges of the day). Also `defects` (flag → count), `rows_written` (per dataset) and
 `bytes_per_file`. Compute any statistic only after checking the gaps of the days involved.
 
+## Site files built from other sources
+
+`site/geo/idf-YYYYMMDD.json` (nightly, `tc.learn.idf_crossings`): travel time between the SNCF
+stations of Île-de-France through metro, RER, Transilien and tram, per hour of the service day:
+`{"date", "source", "licence", "attribution", "stations": [uic, ...], "links": [[from index,
+to index, mode, [24 x minutes or null]], ...]}`. A value is the worst case over departures every
+10 min in that hour (walk to a platform within 400 m: 5 min + 15 min/km, wait, ride, changes
+with IDFM `transfers.txt` times or 2 min, walk out); null when not possible within 90 min.
+Source: IDFM GTFS (Licence Mobilités, not ODbL): the files keep that licence and attribution.
+
 ## State files (`data/.state/`, never uploaded)
 
 `heartbeat.json` (read by `tc.health`), `uploaded.json` (path → size of every file confirmed on the Hub;
