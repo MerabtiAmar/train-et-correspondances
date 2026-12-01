@@ -11,13 +11,15 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md), 20
 - calibration = cross-fitted isotonic over day groups (single-day version was unstable);
 - connections: 11 % of 1.24 M observed pairs missed; beyond 10 min margin mostly cancellations.
 - Phase 0 interview guide + grid: docs/interviews/ (owner runs the interviews).
+- Site live 2026-12-01: Cloudflare Worker `train-correspondances` (static assets from `site/`,
+  `wrangler.jsonc`), redeployed by Cloudflare on every push to main; placeholder page for now.
 `uv run pytest -q`: 123 passed; ruff clean. ML deps (polars, lightgbm, tabpfn) in dev group only.
 
 ## Next
 1. Serve it: nightly job (GitHub Actions) training the same-day connection model from HF data;
    a small live demo reading the GTFS-RT feed ("will I make my connection?").
 2. Works / strikes features from alert text (cancellations drive misses at larger margins).
-3. Re-run weekly; 4-week data gate ~2026-12-14. Waiting-list page (owner: Cloudflare account).
+3. Re-run weekly; 4-week data gate ~2026-12-14. Waiting-list form on the site.
 
 ## Open questions
 - Collector memory peak 462 MB / 768 MB: watch. Optional: HF token limited to the one dataset.
