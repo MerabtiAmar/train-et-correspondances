@@ -19,6 +19,7 @@ import numpy as np
 import polars as pl
 
 from tc.learn import baseline, metrics
+from tc.learn.calibration import Isotonic
 from tc.learn.table import (
     CATEGORICAL,
     CLASSES,
@@ -111,6 +112,57 @@ def fit_lightgbm(
     d_all = lgb.Dataset(x_all, train["label"].to_numpy(), categorical_feature=cats)
     model = lgb.train(PARAMS, d_all, max(probe.best_iteration, 10))
     return model.predict(x_test), model
+
+
+CALIBRATION_GROUPS = 3
+ISOTONIC_SAMPLE = 300_000
+
+
+def day_groups(train: pl.DataFrame, n: int = CALIBRATION_GROUPS) -> np.ndarray:
+    """Group id per row: training days dealt round-robin into n groups (weekdays and weekend
+    days end up mixed in every group)."""
+    days = sorted(train["service_date"].unique().to_list())
+    group_of = {d: i % n for i, d in enumerate(days)}
+    return train["service_date"].replace_strict(group_of, return_dtype=pl.Int32).to_numpy()
+
+
+def fit_isotonic(scores: np.ndarray, outcomes: np.ndarray, seed: int = 0) -> Isotonic:
+    if len(scores) > ISOTONIC_SAMPLE:
+        keep = np.random.default_rng(seed).choice(len(scores), ISOTONIC_SAMPLE, replace=False)
+        scores, outcomes = scores[keep], outcomes[keep]
+    return Isotonic().fit(scores, outcomes)
+
+
+def fit_with_calibration(
+    train: pl.DataFrame, test: pl.DataFrame, numeric: list[str] = NUMERIC
+) -> tuple[np.ndarray, np.ndarray]:
+    """Cross-fitted calibration of the event "late >= 5 or cancelled".
+
+    Training days are split into groups; each group is predicted by a model that never saw it
+    (out-of-fold scores), the isotonic map is learnt on all those scores (a mix of weekdays and
+    weekend days), then a final model trained on every day predicts the test rows.
+    Returns (raw class probabilities, calibrated event probability)."""
+    cats = list(range(len(CATEGORICAL)))
+    groups = day_groups(train)
+    oof = np.empty(train.height)
+    rounds = []
+    for g in range(CALIBRATION_GROUPS):
+        fit, hold = train.filter(groups != g), train.filter(groups == g)
+        x_fit, x_hold = encode(fit, [hold], numeric)
+        d_fit = lgb.Dataset(x_fit, fit["label"].to_numpy(), categorical_feature=cats)
+        d_hold = lgb.Dataset(x_hold, hold["label"].to_numpy(), reference=d_fit)
+        model = lgb.train(
+            PARAMS, d_fit, 600, valid_sets=[d_hold],
+            callbacks=[lgb.early_stopping(30, verbose=False)],
+        )  # fmt: skip
+        oof[groups == g] = 1.0 - model.predict(x_hold)[:, 0]
+        rounds.append(model.best_iteration)
+    iso = fit_isotonic(oof, (train["label"].to_numpy() != 0).astype(float))
+    x_all, x_test = encode(train, [test], numeric)
+    d_all = lgb.Dataset(x_all, train["label"].to_numpy(), categorical_feature=cats)
+    final = lgb.train(PARAMS, d_all, max(int(np.mean(rounds)), 10))
+    p_test = final.predict(x_test)
+    return p_test, iso.predict(1.0 - p_test[:, 0])
 
 
 def scores(p: np.ndarray, y: np.ndarray) -> dict[str, float]:

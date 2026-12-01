@@ -16,16 +16,18 @@ from pathlib import Path
 import polars as pl
 
 from tc.learn import baseline
-from tc.learn.evaluate import fit_lightgbm, folds, scores
+from tc.learn.evaluate import fit_lightgbm, fit_with_calibration, folds
+from tc.learn.metrics import auc, brier, ece
 from tc.learn.table import CANCELLED, NUMERIC, RUN, booking_horizon
 
 LEADS = (60, 30, 15)
 SAMEDAY = ["known_delay", "skipped_so_far", "minutes_ahead", "has_known"]
 
 
-def add_sameday(table: pl.DataFrame, lead_min: int) -> pl.DataFrame:
+def passed_stops(table: pl.DataFrame) -> pl.DataFrame:
+    """Per run and stop: when it was actually passed, its delay, skipped stops so far."""
     skipped = pl.col("label") == CANCELLED
-    passed = (
+    return (
         table.select(
             *RUN,
             pl.when(skipped)
@@ -44,28 +46,44 @@ def add_sameday(table: pl.DataFrame, lead_min: int) -> pl.DataFrame:
         .with_columns(pl.col("_skip").cum_sum().over(RUN).alias("skipped_so_far"))
         .drop("_skip")
     )
-    asked = table.with_columns(
-        (pl.col("planned") - pl.duration(minutes=lead_min)).alias("t_ask")
-    ).sort("t_ask")
-    out = asked.join_asof(
-        passed,
-        left_on="t_ask",
+
+
+def state_at(
+    rows: pl.DataFrame,
+    passed: pl.DataFrame,
+    t_ask: str,
+    rank: str,
+    target_time: str,
+    suffix: str = "",
+) -> pl.DataFrame:
+    """State of each row's run at time `t_ask`, from stops ranked before `rank` only.
+    `rows` carries the RUN columns of the run to look at; new columns get `suffix`."""
+    out = rows.sort(t_ask).join_asof(
+        passed.rename({c: f"{c}__p" for c in ("known_delay", "skipped_so_far")}),
+        left_on=t_ask,
         right_on="t_pass",
         by=RUN,
         strategy="backward",
         check_sortedness=False,
     )
-    # Never use the target stop itself or a later one (only possible for absurdly early trains).
-    valid = pl.col("rank_known").is_not_null() & (pl.col("rank_known") < pl.col("stop_rank"))
+    valid = pl.col("rank_known").is_not_null() & (pl.col("rank_known") < pl.col(rank))
     return out.with_columns(
-        pl.when(valid).then(pl.col("known_delay")).otherwise(None).alias("known_delay"),
-        pl.when(valid).then(pl.col("skipped_so_far")).otherwise(0).alias("skipped_so_far"),
+        pl.when(valid).then(pl.col("known_delay__p")).otherwise(None).alias(f"known_delay{suffix}"),
         pl.when(valid)
-        .then((pl.col("planned") - pl.col("planned_known")).dt.total_minutes())
+        .then(pl.col("skipped_so_far__p"))
+        .otherwise(0)
+        .alias(f"skipped_so_far{suffix}"),
+        pl.when(valid)
+        .then((pl.col(target_time) - pl.col("planned_known")).dt.total_minutes())
         .otherwise(None)
-        .alias("minutes_ahead"),
-        valid.alias("has_known"),
-    ).drop("t_ask", "t_pass", "planned_known", "rank_known")
+        .alias(f"minutes_ahead{suffix}"),
+        valid.alias(f"has_known{suffix}"),
+    ).drop("t_pass", "planned_known", "rank_known", "known_delay__p", "skipped_so_far__p")
+
+
+def add_sameday(table: pl.DataFrame, lead_min: int) -> pl.DataFrame:
+    asked = table.with_columns((pl.col("planned") - pl.duration(minutes=lead_min)).alias("t_ask"))
+    return state_at(asked, passed_stops(table), "t_ask", "stop_rank", "planned").drop("t_ask")
 
 
 def known_bucket() -> pl.Expr:
@@ -89,6 +107,12 @@ def known_bucket() -> pl.Expr:
     )
 
 
+def show(name: str, q, yb, refs) -> None:
+    b = brier(q, yb)
+    gains = " ".join(f"{100 * (1 - b / r):+9.1f} %" for r in refs)
+    print(f"  {name:38s} {b:9.4f} {100 * ece(q, yb):5.1f}p {auc(q, yb):6.3f} {gains}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
@@ -98,35 +122,28 @@ def main() -> int:
     for first, last, train_end in folds(table):
         print(f"\n== test {first} -> {last} (train up to {train_end})")
         print(
-            f"  {'model':34s} {'Brier>=5':>9s} {'ECE':>6s} {'AUC':>6s} {'vs B0':>7s} {'vs booking':>10s}"
+            f"  {'model':38s} {'Brier>=5':>9s} {'ECE':>6s} {'AUC':>6s} {'vs B0':>11s} {'vs booking':>11s}"
         )
-        base = None
+        refs = None
         for lead in LEADS:
             t = add_sameday(table, lead).with_columns(known_bucket())
             train = t.filter(pl.col("service_date") <= train_end)
             test = t.filter(pl.col("service_date").is_between(first, last))
-            y = test["label"].to_numpy()
-            if base is None:
-                b0 = scores(baseline.hierarchical(train, test), y)
-                booking = scores(fit_lightgbm(train, test)[0], y)
-                base = (b0["brier_late"], booking["brier_late"])
-                for name, r in (("B0 (booking)", b0), ("LightGBM booking", booking)):
-                    print(
-                        f"  {name:34s} {r['brier_late']:9.4f} {100 * r['ece_late']:5.1f}p"
-                        f" {r['auc_late']:6.3f} {100 * (1 - r['brier_late'] / base[0]):+6.1f} %"
-                    )
-            started = 100 * test["has_known"].mean()
-            persist = scores(baseline.hierarchical(train, test, levels=(("known_bucket",),)), y)
-            sameday = scores(fit_lightgbm(train, test, numeric)[0], y)
-            for name, r in (
-                (f"persistence, {lead} min before", persist),
-                (f"LightGBM same day, {lead} min before", sameday),
-            ):
-                print(
-                    f"  {name:34s} {r['brier_late']:9.4f} {100 * r['ece_late']:5.1f}p {r['auc_late']:6.3f}"
-                    f" {100 * (1 - r['brier_late'] / base[0]):+6.1f} % {100 * (1 - r['brier_late'] / base[1]):+9.1f} %"
-                )
-            print(f"    (train already running at question time for {started:.0f} % of test rows)")
+            yb = (test["label"].to_numpy() != 0).astype(float)
+            if refs is None:
+                b0 = 1 - baseline.hierarchical(train, test)[:, 0]
+                booking = 1 - fit_lightgbm(train, test)[0][:, 0]
+                refs = (brier(b0, yb), brier(booking, yb))
+                show("B0 (booking)", b0, yb, refs)
+                show("LightGBM booking", booking, yb, refs)
+            persist = 1 - baseline.hierarchical(train, test, levels=(("known_bucket",),))[:, 0]
+            raw, calibrated = fit_with_calibration(train, test, numeric)
+            show(f"persistence, {lead} min before", persist, yb, refs)
+            show(f"LightGBM same day, {lead} min before", 1 - raw[:, 0], yb, refs)
+            show(f"  + calibration, {lead} min before", calibrated, yb, refs)
+            print(
+                f"    (train already running at question time for {100 * test['has_known'].mean():.0f} %)"
+            )
     return 0
 
 

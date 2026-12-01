@@ -228,3 +228,12 @@ def test_booking_horizon_drops_added_and_short_id_trips():
         {"is_added": [False, True, False], "brand": ["OUI", "OUI", None], "label": [0, 0, 5]}
     )
     assert booking_horizon(df)["label"].to_list() == [0]
+
+
+def test_day_groups_mix_days_round_robin():
+    from tc.learn.evaluate import day_groups
+
+    days = [date(2026, 11, d) for d in range(16, 23)]  # Mon..Sun
+    df = pl.DataFrame({"service_date": [d for d in days for _ in range(2)]})
+    g = day_groups(df, 3)
+    assert g.tolist() == [0, 0, 1, 1, 2, 2, 0, 0, 1, 1, 2, 2, 0, 0]

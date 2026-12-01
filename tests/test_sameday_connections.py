@@ -70,6 +70,8 @@ def events(rows):
         schema={
             "ia": pl.UInt32,
             "service_date": pl.Date,
+            "start_date": pl.String,
+            "stop_rank": pl.Int32,
             "uic": pl.String,
             "trip": pl.String,
             "train": pl.String,
@@ -83,16 +85,19 @@ def events(rows):
 
 
 def test_pairs_window_and_outcome():
-    d = date(2026, 11, 25)
+    d, sd = date(2026, 11, 25), "20261125"
+    m = timedelta(minutes=1)
+    # A arrives 09:00 8 min late; C is cancelled there
     arr = events([
-        [0, d, "S1", "A", "100", "TER", T0, 8.0, 8],          # arrives 09:00, 8 min late
-        [1, d, "S1", "C", "300", "TER", T0, 0.0, CANC_BIN],   # cancelled there
+        [0, d, sd, 1, "S1", "A", "100", "TER", T0, 8.0, 8],
+        [1, d, sd, 1, "S1", "C", "300", "TER", T0, 0.0, CANC_BIN],
     ])  # fmt: skip
+    # B: gap 10; D: gap 40, too far; E: other station; A's own departure (6 min after)
     dep = events([
-        [0, d, "S1", "B", "200", "TER", T0 + timedelta(minutes=10), 0.0, 0],  # gap 10
-        [1, d, "S1", "D", "400", "TER", T0 + timedelta(minutes=40), 0.0, 0],  # gap 40: too far
-        [2, d, "S2", "E", "500", "TER", T0 + timedelta(minutes=10), 0.0, 0],  # other station
-        [3, d, "S1", "A", "100", "TER", T0 + timedelta(minutes=6), 0.0, 0],   # same train
+        [0, d, sd, 1, "S1", "B", "200", "TER", T0 + 10 * m, 0.0, 0],
+        [1, d, sd, 1, "S1", "D", "400", "TER", T0 + 40 * m, 0.0, 0],
+        [2, d, sd, 1, "S2", "E", "500", "TER", T0 + 10 * m, 0.0, 0],
+        [3, d, sd, 1, "S1", "A", "100", "TER", T0 + 6 * m, 0.0, 0],
     ]).rename({"ia": "ib"})  # fmt: skip
     p = pairs(arr, dep, transfer=3).sort("trip")
     p = p.sort("trip", "trip_b")
@@ -106,10 +111,10 @@ def test_pairs_window_and_outcome():
 def test_pairs_across_a_bucket_boundary():
     d = date(2026, 11, 25)
     t_arr = datetime(2026, 11, 25, 9, 25, tzinfo=UTC)  # buckets are 30 min: 09:00-09:30
-    arr = events([[0, d, "S1", "A", "100", "TER", t_arr, 0.0, 0]])
-    dep = events([[0, d, "S1", "B", "200", "TER", t_arr + timedelta(minutes=20), 0.0, 0]]).rename(
-        {"ia": "ib"}
-    )
+    arr = events([[0, d, "20261125", 1, "S1", "A", "100", "TER", t_arr, 0.0, 0]])
+    dep = events(
+        [[0, d, "20261125", 1, "S1", "B", "200", "TER", t_arr + timedelta(minutes=20), 0.0, 0]]
+    ).rename({"ia": "ib"})
     assert pairs(arr, dep).height == 1
 
 
@@ -128,3 +133,63 @@ def test_hold_probability():
     half = np.zeros((1, N_BINS))
     half[0, [0, 20]] = 0.5  # A on time or 20 min late
     assert hold_probability(half, onehot(0), np.array([12.0]))[0] == pytest.approx(0.5)
+
+
+# ---- calibration and same-day connections --------------------------------------------------
+
+
+def test_isotonic_pools_violators_and_keeps_order():
+    from tc.learn.calibration import Isotonic
+
+    iso = Isotonic().fit(np.array([0.1, 0.2, 0.3]), np.array([1.0, 0.0, 1.0]))
+    # 0.1 and 0.2 violate the order (1 then 0): pooled into one block of mean 0.5
+    assert iso.y.tolist() == pytest.approx([0.5, 1.0]) and iso.x.tolist() == pytest.approx(
+        [0.15, 0.3]
+    )
+    assert iso.predict(np.array([0.0, 0.3, 0.9])).tolist() == pytest.approx([0.5, 1.0, 1.0])
+    rng = np.random.default_rng(0)
+    raw = rng.uniform(0, 1, 20_000)
+    y = (rng.uniform(0, 1, raw.size) < raw**3).astype(float)  # raw score is over-confident
+    cal = Isotonic().fit(raw, y)
+    fixed = cal.predict(raw)
+    assert np.all(np.diff(fixed[np.argsort(raw)]) >= -1e-12)  # monotone
+    from tc.learn.metrics import ece
+
+    assert ece(fixed, y) < 0.02 < ece(raw, y)
+
+
+def stop_row(trip, train, rank, n, uic, planned, delay, label=0):
+    return {
+        "service_date": date(2026, 11, 25), "start_date": "20261125", "trip_id": trip,
+        "train": train, "brand": "TER", "category": "Train TER", "is_added": False,
+        "stop_rank": rank, "is_first": rank == 0, "is_last": rank == n - 1, "uic": uic,
+        "planned": planned, "planned_arr": planned, "planned_dep": planned, "delay_min": delay,
+        "arr_delay_min": delay, "dep_delay_min": delay, "label": label,
+    }  # fmt: skip
+
+
+def test_pair_state_knows_only_what_has_happened():
+    from tc.learn.connections import events
+    from tc.learn.connections_sameday import pair_state
+    from tc.learn.sameday import passed_stops
+
+    t8 = datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
+    table = pl.DataFrame(
+        [
+            stop_row("A", "100", 0, 2, "X", t8, 7.0),
+            stop_row("A", "100", 1, 2, "S", t8 + timedelta(minutes=60), 9.0),
+            stop_row("B", "200", 0, 2, "S", t8 + timedelta(minutes=70), 0.0),
+            stop_row("B", "200", 1, 2, "Y", t8 + timedelta(minutes=100), 0.0),
+        ]
+    ).with_columns(pl.col("label").cast(pl.Int8), pl.col("stop_rank").cast(pl.Int32))
+    arr, dep = events(table)
+    p = pairs(arr, dep)
+    assert p.select("trip", "trip_b", "gap").rows() == [("A", "B", 10.0)]
+    assert p["held"].to_list() == [False]  # A arrives 9 min late, 7 min of slack
+    passed = passed_stops(table)
+    s30 = pair_state(p, passed, 30).row(0, named=True)  # asked 08:30: A passed X at 08:07
+    assert s30["has_known_a"] and s30["known_delay_a"] == 7.0 and s30["minutes_ahead_a"] == 60
+    assert not s30["has_known_b"]  # B starts at S: nothing known yet
+    assert s30["slack_now"] == pytest.approx(10 - 3 - 7)
+    s60 = pair_state(p, passed, 60).row(0, named=True)  # asked 08:00: X not passed yet
+    assert not s60["has_known_a"] and s60["slack_now"] == pytest.approx(7)

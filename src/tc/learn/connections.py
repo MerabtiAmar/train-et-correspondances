@@ -53,12 +53,12 @@ def events(table: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Arrival events (candidate train A) and departure events (candidate train B)."""
     t = booking_horizon(table).filter(is_train())
     arr = t.filter(~pl.col("is_first")).select(
-        "service_date", "uic", "brand", "train", "category",
+        "service_date", "start_date", "stop_rank", "uic", "brand", "train", "category",
         pl.col("trip_id").alias("trip"), pl.col("planned_arr").alias("t"),
         pl.col("arr_delay_min").fill_null(0).alias("delay"), delay_bin("arr_delay_min").alias("bin"),
     )  # fmt: skip
     dep = t.filter(~pl.col("is_last")).select(
-        "service_date", "uic", "brand", "train", "category",
+        "service_date", "start_date", "stop_rank", "uic", "brand", "train", "category",
         pl.col("trip_id").alias("trip"), pl.col("planned_dep").alias("t"),
         pl.col("dep_delay_min").fill_null(0).alias("delay"), delay_bin("dep_delay_min").alias("bin"),
     )  # fmt: skip
@@ -67,12 +67,14 @@ def events(table: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
 
 def pairs(arr: pl.DataFrame, dep: pl.DataFrame, transfer: int = TRANSFER_MIN) -> pl.DataFrame:
     a = arr.select(
-        "ia", "service_date", "uic", "trip", "train", "category", "t", "delay", "bin",
+        "ia", "service_date", "start_date", "uic", "trip", "train", "category", "t", "delay", "bin",
+        pl.col("stop_rank").alias("rank_a"),
         (pl.col("t").dt.epoch("s") // BUCKET_S).alias("k"),
     )  # fmt: skip
     d = dep.select(
         "ib", "uic", pl.col("trip").alias("trip_b"), pl.col("train").alias("train_b"),
-        pl.col("category").alias("category_b"),
+        pl.col("category").alias("category_b"), pl.col("start_date").alias("start_date_b"),
+        pl.col("stop_rank").alias("rank_b"),
         pl.col("t").alias("t_b"), pl.col("delay").alias("delay_b"), pl.col("bin").alias("bin_b"),
         (pl.col("t").dt.epoch("s") // BUCKET_S).alias("k"),
     )  # fmt: skip

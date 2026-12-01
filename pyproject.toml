@@ -46,3 +46,4 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 "src/tc/store/card.py" = ["E501"]  # markdown prose
 "src/tc/learn/sameday.py" = ["E501"]  # report tables
 "src/tc/learn/connections.py" = ["E501"]  # report tables
+"src/tc/learn/connections_sameday.py" = ["E501"]  # report tables
