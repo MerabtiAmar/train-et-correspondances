@@ -22,5 +22,4 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
 3. Phase 0 interviews (owner, docs/interviews/); 4-week data gate ~2026-12-14.
 
 ## Open questions
-- Collector memory peak 462 MB / 768 MB: watch. Optional: HF token limited to the one dataset.
-- The workers.dev address contains the owner's e-mail prefix (account subdomain can be renamed).
+- Collector memory peak 462 MB / 768 MB (watch); HF token scope; workers.dev shows e-mail prefix.
