@@ -11,7 +11,7 @@ Data audit 2026-12-01 (details in docs/DATA.md and .claude/rules/gtfs-rt.md):
   Lyria/ICE 100 %, TER trains 99.5 %, TER buses partial; ~12 k trains and ~100 k rows per weekday;
 - labels are realised delays: 99.4 % of stops observed up to or after the passage, delay always set;
 - cancellations: 300-500 trains/weekday CANCELED; alerts: cause/effect useless, French text usable.
-`uv run pytest -q`: 99 passed; ruff clean.
+`uv run pytest -q`: 99 passed; ruff clean. ADRs 0001-0005; autonomy rule and VM layout in CLAUDE.md.
 
 ## Next
 1. Phase 1 labelling table (one row per train run x stop: planned time, realised delay, cancelled),
@@ -22,6 +22,3 @@ Data audit 2026-12-01 (details in docs/DATA.md and .claude/rules/gtfs-rt.md):
 ## Open questions
 - Memory peak 462 MB: find which step (compaction, static conversion, upload) if it keeps rising.
 - Dry-run at `MAX_LOCAL_MB`: raw samples pause, reduced data keeps being written (ADR 0003). Kept.
-
-## Decisions
-ADRs 0001-0005 in `docs/decisions/`. Owner autonomy rule and VM layout in CLAUDE.md.
