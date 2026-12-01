@@ -73,7 +73,9 @@ def folds(table: pl.DataFrame) -> list[tuple[date, date, date]]:
     return out
 
 
-def encode(train: pl.DataFrame, others: list[pl.DataFrame]) -> list[np.ndarray]:
+def encode(
+    train: pl.DataFrame, others: list[pl.DataFrame], numeric: list[str] = NUMERIC
+) -> list[np.ndarray]:
     """Feature matrices; categories coded from the training vocabulary, unseen ones = NaN."""
     mats = [[] for _ in range(1 + len(others))]
     for col in CATEGORICAL:
@@ -83,19 +85,21 @@ def encode(train: pl.DataFrame, others: list[pl.DataFrame]) -> list[np.ndarray]:
             m.append(
                 df[col].replace_strict(mapping, default=None, return_dtype=pl.Float64).to_numpy()
             )
-    for col in NUMERIC:
+    for col in numeric:
         for m, df in zip(mats, [train, *others], strict=True):
             m.append(df[col].cast(pl.Float64).to_numpy())
     return [np.column_stack(m) for m in mats]
 
 
-def fit_lightgbm(train: pl.DataFrame, test: pl.DataFrame) -> tuple[np.ndarray, lgb.Booster]:
+def fit_lightgbm(
+    train: pl.DataFrame, test: pl.DataFrame, numeric: list[str] = NUMERIC
+) -> tuple[np.ndarray, lgb.Booster]:
     last = train["service_date"].max()
     fit, valid = (
         train.filter(pl.col("service_date") < last),
         train.filter(pl.col("service_date") == last),
     )
-    x_fit, x_valid = encode(fit, [valid])
+    x_fit, x_valid = encode(fit, [valid], numeric)
     cats = list(range(len(CATEGORICAL)))
     d_fit = lgb.Dataset(x_fit, fit["label"].to_numpy(), categorical_feature=cats)
     d_valid = lgb.Dataset(x_valid, valid["label"].to_numpy(), reference=d_fit)
@@ -103,7 +107,7 @@ def fit_lightgbm(train: pl.DataFrame, test: pl.DataFrame) -> tuple[np.ndarray, l
         PARAMS, d_fit, 600, valid_sets=[d_valid], callbacks=[lgb.early_stopping(30, verbose=False)]
     )
     # Refit on the whole training window with the number of rounds found above.
-    x_all, x_test = encode(train, [test])
+    x_all, x_test = encode(train, [test], numeric)
     d_all = lgb.Dataset(x_all, train["label"].to_numpy(), categorical_feature=cats)
     model = lgb.train(PARAMS, d_all, max(probe.best_iteration, 10))
     return model.predict(x_test), model

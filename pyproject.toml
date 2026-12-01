@@ -44,3 +44,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/tc/store/card.py" = ["E501"]  # markdown prose
+"src/tc/learn/sameday.py" = ["E501"]  # report tables
+"src/tc/learn/connections.py" = ["E501"]  # report tables

@@ -143,8 +143,19 @@ def build_table(root: Path) -> tuple[pl.DataFrame, dict[str, int]]:
         (pl.col("stop_rank") == 0).alias("is_first"),
         (pl.col("stop_rank") == pl.col("n_stops") - 1).alias("is_last"),
         (pl.coalesce("arrival_delay", "departure_delay") / 60).alias("delay_min"),
+        (pl.col("arrival_delay") / 60).alias("arr_delay_min"),
+        (pl.col("departure_delay") / 60).alias("dep_delay_min"),
+        pl.coalesce(
+            pl.col("arrival_time") - pl.duration(seconds=pl.col("arrival_delay")), "planned"
+        ).alias("planned_arr"),
+        pl.coalesce(
+            pl.col("departure_time") - pl.duration(seconds=pl.col("departure_delay")), "planned"
+        ).alias("planned_dep"),
     )
-    keep = ["service_date", "start_date", "trip_id", "stop_id", "planned", "label", "delay_min"]
+    keep = [
+        "service_date", "start_date", "trip_id", "stop_id", "planned", "label", "delay_min",
+        "arr_delay_min", "dep_delay_min", "planned_arr", "planned_dep",
+    ]  # fmt: skip
     stats["rows_out"] = df.height
     return df.select(*keep, *CATEGORICAL, *NUMERIC, "is_added"), stats
 
