@@ -25,6 +25,7 @@ function el(tag, attrs = {}, ...children) {
 // Accepts nodes, strings and (nested) arrays of them; empty values are skipped.
 const show = (id, ...nodes) => $(id).replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
 const stationName = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
+const chance = (c) => Math.round(100 * (1 - c.risk)); // % chance to make one connection
 const delayText = (d) => (d == null ? "" : d >= 1 ? `+${Math.round(d)} min` : "à l'heure");
 
 // ---- data ----------------------------------------------------------------------------------
@@ -207,7 +208,7 @@ function journeyCard(j, later, tl, now) {
       el("div", { class: "c-rel" }, el("span", {
         class: `pill ${tone}`,
         "data-tip": direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
-          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.`,
+          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
       }, direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
     details);
   return card;
@@ -232,6 +233,9 @@ function journeyDetails(j, later, tl, now) {
     el("div", { class: "tl-rail" }),
     el("div", { class: "tl-place" }, stationName(uic), note ? el("span", { class: "muted small" }, ` · ${note}`) : ""));
   const rows = [];
+  // with several connections, flag the riskiest one when it clearly stands out
+  const risks = j.connections.map((c) => c.risk).sort((x, y) => y - x);
+  const riskiest = risks.length > 1 && risks[0] - risks[1] >= 0.02 ? risks[0] : null;
   j.legs.forEach((leg, i) => {
     const a = leg.trip.stops[leg.from];
     const b = leg.trip.stops[leg.to];
@@ -253,13 +257,22 @@ function journeyDetails(j, later, tl, now) {
     rows.push(el("div", { class: "tl-row tl-change" },
       el("div", { class: "tl-time" }),
       el("div", { class: "tl-rail" }),
-      el("div", { class: `conn ${c.risk >= 0.4 ? "high" : c.risk >= 0.15 ? "mid" : "low"}` },
-        el("strong", {}, c.walk
-          ? `Changement de gare ${c.walk.mode}, environ ${c.walk.min} min (arrivée vers ${minText(arr(b) + c.walk.min)}), puis ${Math.round(c.gap)} min de marge`
-          : `Correspondance : ${Math.round(c.gap)} min pour changer de train`),
+      // same scale as the journey pill: green >= 90 %, orange 75-90 %, red below
+      el("div", { class: `conn ${reliabilityLabel(1 - c.risk)[1]}` },
+        el("div", { class: "conn-head" },
+          el("strong", {}, c.walk
+            ? `Changement de gare ${c.walk.mode}, environ ${c.walk.min} min (arrivée vers ${minText(arr(b) + c.walk.min)}), puis ${Math.round(c.gap)} min de marge`
+            : `Correspondance : ${Math.round(c.gap)} min pour changer de train`),
+          el("span", { class: "conn-tags" },
+            c.risk === riskiest ? el("span", { class: "badge" }, "la plus risquée") : "",
+            el("span", { class: `pill ${reliabilityLabel(1 - c.risk)[1]}` }, `${reliabilityLabel(1 - c.risk)[0]} · ${chance(c)} %`))),
         el("div", {}, `${riskWords(c.risk)} — ${why}.`))));
   });
   const out = [el("div", { class: "tl" }, rows)];
+  if (j.connections.length > 1) {
+    out.push(el("p", { class: "muted small" },
+      `Fiabilité du trajet : ${j.connections.map((c) => `${chance(c)} %`).join(" × ")} ≈ ${Math.round(100 * j.reliability)} % (on multiplie les chances de chaque correspondance).`));
+  }
   if (j.legs.length > 1 && j.reliability < 0.75) {
     const safer = later.find((o) => o.legs.length === 1 || o.reliability >= 0.9);
     if (safer) out.push(el("p", { class: "tip" }, `Plus sûr : le trajet de ${minText(safer.dep)} (arrivée ${minText(safer.arr)}, ${safer.legs.length === 1 ? "direct" : `fiabilité ${Math.round(100 * safer.reliability)} %`}).`));
