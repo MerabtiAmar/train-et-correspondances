@@ -8,7 +8,8 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
 - same-day connection risk: plan gate met at 60/30/15 min before (both folds);
 - **site (Cloudflare Worker `train-correspondances`, `site/`), journey-first since 2026-12-01**
   after UX research (docs/ux/): From / To / When, forgiving station search, journeys from the planned
-  timetable (direct or 1 change), reliability per journey; connection risk = live model within
+  timetable (RAPTOR, up to 3 changes incl. Paris crossings and short walks, ADR 0008; evening
+  searches include the next day), reliability per journey; connection risk = live model within
   60 min (site/app/core.mjs == Python, tested), else observed miss rate for that margin.
   Live model held-out: +58 / +42 / +26 % Brier vs margin rule at 1-15 / 16-30 / 31-60 min, ECE <= 2 pt.
 - nightly GitHub Actions `nightly-model`: tests, retrain (last 28 days from HF), export model,
@@ -17,7 +18,7 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
 
 ## Next
 1. Check the first nightly run (GitHub > Actions); usability test with 3-5 people.
-2. Two changes, user-set transfer time, works/strikes from alert text; waiting-list form.
+2. User-set transfer time, RER/airport links, works/strikes from alert text; waiting-list form.
 3. Phase 0 interviews (owner, docs/interviews/); 4-week data gate ~2026-12-14.
 
 ## Open questions

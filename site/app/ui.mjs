@@ -1,5 +1,5 @@
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
-import { assess, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex } from "./plan.mjs";
+import { assess, combineTimetables, liveRun, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
 const $ = (id) => document.getElementById(id);
@@ -7,7 +7,7 @@ const nowS = () => Date.now() / 1000;
 const ymd = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(epoch * 1000)).replaceAll("-", "");
 const hhmmFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const clock = (epoch) => hhmmFmt.format(new Date(epoch * 1000));
-const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}${m >= 1440 ? " (J+1)" : ""}`;
 const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 
 const state = { spec: null, rates: null, stations: {}, tables: {}, index: null, feed: null, feedAt: 0, from: null, to: null, when: "now", journeys: [] };
@@ -29,13 +29,29 @@ const delayText = (d) => (d == null ? "" : d >= 1 ? `+${Math.round(d)} min` : "�
 
 // ---- data ----------------------------------------------------------------------------------
 
+// Station names and positions: fetched once, needed before any timetable (station changes).
+const stationsData = () => (state.stationsP ??= fetch("geo/stations.json").then((r) => r.json()));
+
 async function timetableFor(day) {
   if (!state.tables[day]) {
-    const res = await fetch(`geo/timetable-${day}.json`);
+    const [res, stations] = await Promise.all([fetch(`geo/timetable-${day}.json`), stationsData()]);
     if (!res.ok) throw new Error(`horaires du ${day.slice(6)}/${day.slice(4, 6)} pas encore publiés`);
-    state.tables[day] = loadTimetable(await res.json());
+    state.transfers ??= stationTransfers(stations);
+    state.tables[day] = loadTimetable(await res.json(), state.transfers);
   }
   return state.tables[day];
+}
+
+/** The day's timetable, plus the next day's for evening searches (journeys past midnight). */
+async function timetableFrom(day, afterMin) {
+  const tl = await timetableFor(day);
+  if (afterMin < 16 * 60) return tl;
+  const key = `${day}+`;
+  if (!state.tables[key]) {
+    const next = ymd(tl.midnight + 36 * 3600);
+    state.tables[key] = await timetableFor(next).then((n) => combineTimetables(tl, n), () => tl);
+  }
+  return state.tables[key];
 }
 
 async function loadFeed() {
@@ -114,8 +130,9 @@ async function search(ev) {
   show("results", el("p", { class: "muted" }, "Recherche des trajets…"));
   try {
     const { day, afterMin, now } = requestedStart();
-    const tl = await timetableFor(day);
-    const after = afterMin ?? Math.floor((now - tl.midnight) / 60) - 2;
+    const base = await timetableFor(day);
+    const after = afterMin ?? Math.floor((now - base.midnight) / 60) - 2;
+    const tl = await timetableFrom(day, after);
     const journeys = plan(tl, state.from.uic, state.to.uic, after, 6);
     state.journeys = { tl, list: journeys };
     renderJourneys();
@@ -129,7 +146,7 @@ function renderJourneys() {
   const { tl, list } = state.journeys;
   if (!list.length) {
     return show("results", el("p", { class: "muted" },
-      `Aucun trajet direct ou avec une seule correspondance de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} dans les 4 heures qui suivent.`));
+      `Aucun trajet (direct ou jusqu'à 3 correspondances) de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} au départ dans les 4 heures qui suivent.`));
   }
   const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, timetable: tl };
   const now = nowS();
@@ -141,8 +158,8 @@ function renderJourneys() {
       el("button", { type: "button", class: "info", "aria-label": "Comment lire ces résultats", onclick: () => $("help").showModal() }, "ⓘ")),
     el("div", { class: "jhead" },
       tip("Heures prévues de départ de votre gare et d'arrivée finale (heure de Paris).", "Départ → Arrivée"),
-      tip("Temps total du trajet, correspondance comprise.", "Durée"),
-      tip("Les trains à prendre dans l'ordre, la gare où changer et le temps prévu pour changer. « En direct +5 min » : retard actuel du premier train.", "Trains et correspondance"),
+      tip("Temps total du trajet, correspondances comprises.", "Durée"),
+      tip("Les trains à prendre dans l'ordre, les gares où changer et le temps prévu pour chaque changement. « En direct +5 min » : retard actuel du premier train.", "Trains et correspondances"),
       tip("Chance d'avoir toutes vos correspondances (3 min pour changer de quai, suppressions comprises). Vert : 90 % et plus · orange : 75 à 90 % · rouge : moins de 75 %.", "Fiabilité")),
     el("ul", { class: "journeys" }, assessed.map((j, i) => journeyCard(j, assessed.slice(i + 1), tl, now))));
 }
@@ -152,13 +169,13 @@ function trainTag(trip) {
   return `${short[trip.category] ?? trip.category} ${trip.train}`;
 }
 
-function liveDelay(trip, uic, now) {
-  if (!state.feed) return null;
-  const run = prepare(state.feed).trips.find((t) => t.train === trip.train);
-  if (!run) return null;
-  const k = run.stops.findIndex((s) => s.uic === uic);
+function liveDelay(trip, k0, tl, now) {
+  const s = trip.stops[k0];
+  const found = liveRun(state.feed, trip.train, s.uic, tl.midnight + 60 * (s.dep >= 0 ? s.dep : s.arr), now);
+  if (!found) return null;
+  const { run, k } = found;
   if (run.cancelled) return { cancelled: true };
-  const st = runState(run.stops, k >= 0 ? k + 1 : run.stops.length, null, now);
+  const st = runState(run.stops, k + 1, null, now);
   return st.hasKnown ? { delay: st.knownDelay } : null;
 }
 
@@ -166,8 +183,11 @@ function journeyCard(j, later, tl, now) {
   const direct = j.legs.length === 1;
   const [label, tone] = direct ? ["Direct", "low"] : reliabilityLabel(j.reliability);
   const first = j.legs[0];
-  const live = liveDelay(first.trip, first.trip.stops[first.from].uic, now);
-  const change = direct ? "sans correspondance" : `1 correspondance à ${stationName(j.connections[0].uic)} (${Math.round(j.connections[0].gap)} min)`;
+  const live = liveDelay(first.trip, first.from, tl, now);
+  const where = (c) => (c.walk ? `${stationName(c.uic)} → ${stationName(c.toUic)} (${c.walk.mode}, marge ${Math.round(c.gap)} min)` : `${stationName(c.uic)} (${Math.round(c.gap)} min)`);
+  const n = j.connections.length;
+  const change = direct ? "sans correspondance" : n === 1 ? `1 correspondance à ${where(j.connections[0])}` : `${n} correspondances : ${j.connections.map(where).join(", ")}`;
+  const anyLive = j.connections.some((c) => c.source === "live");
   const details = el("div", { class: "details", hidden: true }, journeyDetails(j, later, tl, now));
   const card = el("li", { class: "journey" },
     el("button", { type: "button", class: "journey-head", "aria-expanded": "false", onclick: (e) => {
@@ -176,14 +196,14 @@ function journeyCard(j, later, tl, now) {
     } },
       el("div", { class: "c-times", "data-tip": `Départ prévu à ${minText(j.dep)} de ${stationName(first.trip.stops[first.from].uic)}, arrivée prévue à ${minText(j.arr)} à ${stationName(j.legs[j.legs.length - 1].trip.stops[j.legs[j.legs.length - 1].to].uic)}.` },
         el("strong", {}, minText(j.dep)), " → ", el("strong", {}, minText(j.arr))),
-      el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${direct ? "" : ", correspondance comprise"}.` }, duration(j.arr - j.dep)),
+      el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${direct ? "" : n === 1 ? ", correspondance comprise" : ", correspondances comprises"}.` }, duration(j.arr - j.dep)),
       el("div", { class: "c-trains", "data-tip": steps(j) }, j.legs.map((l) => trainTag(l.trip)).join(" puis "),
         el("div", { class: "muted small" }, change,
           live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")),
       el("div", { class: "c-rel" }, el("span", {
         class: `pill ${tone}`,
         "data-tip": direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
-          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir votre correspondance, ${j.connections[0].source === "live" ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.`,
+          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.`,
       }, direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
     details);
   return card;
@@ -193,7 +213,7 @@ function steps(j) {
   return j.legs.map((l, i) => {
     const a = l.trip.stops[l.from];
     const b = l.trip.stops[l.to];
-    const verb = i === 0 ? "Prenez" : "puis";
+    const verb = i === 0 ? "Prenez" : l.walk ? `rejoignez ${stationName(a.uic)} ${l.walk.mode} (environ ${l.walk.min} min), puis prenez` : "puis";
     return `${verb} le ${trainTag(l.trip)} de ${stationName(a.uic)} (${minText(a.dep >= 0 ? a.dep : a.arr)}) à ${stationName(b.uic)} (${minText(b.arr >= 0 ? b.arr : b.dep)})`;
   }).join(", ") + ".";
 }
@@ -213,7 +233,8 @@ function journeyDetails(j, later, tl, now) {
       : c.source === "live" ? `d'après les retards en direct${c.liveA?.knownDelay >= 1 ? ` (votre train a ${delayText(c.liveA.knownDelay)})` : ""}`
         : "d'après les correspondances observées ces dernières semaines";
     rows.push(el("div", { class: `conn ${c.risk >= 0.4 ? "high" : c.risk >= 0.15 ? "mid" : "low"}` },
-      el("strong", {}, `Correspondance à ${stationName(c.uic)} : ${Math.round(c.gap)} min`),
+      el("strong", {}, c.walk ? `Changement de gare : ${stationName(c.uic)} → ${stationName(c.toUic)}, environ ${c.walk.min} min ${c.walk.mode}, puis ${Math.round(c.gap)} min de marge`
+        : `Correspondance à ${stationName(c.uic)} : ${Math.round(c.gap)} min`),
       el("div", {}, `${riskWords(c.risk)} — ${why}.`)));
   });
   if (j.legs.length > 1 && j.reliability < 0.75) {
@@ -314,7 +335,7 @@ async function init() {
     const [spec, rates, stations, tt] = await Promise.all([
       fetch("model/connection.json").then((r) => r.json()),
       fetch("model/connection_rates.json").then((r) => r.json()),
-      fetch("geo/stations.json").then((r) => r.json()),
+      stationsData(),
       timetableFor(ymd(nowS())),
     ]);
     Object.assign(state, { spec, rates, stations, index: stationIndex(stations, rawTimetableShape(tt)) });

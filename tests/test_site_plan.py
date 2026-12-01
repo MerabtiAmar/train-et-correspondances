@@ -107,6 +107,138 @@ const out = { risk: a.connections[0].risk, source: a.connections[0].source, rel:
     assert out["label"] == ["Assez fiable", "mid"]
 
 
+# A 08:00 -> B 09:00, B 09:10 -> C 10:00, C 10:10 -> D 11:00: two changes of 10 min.
+# Train 40 leaves B 3 min after 10 arrives: below the 5-min minimum, never used.
+TT_MULTI = {
+    "date": "20261202",
+    "stations": ["87000001", "87000002", "87000003", "87000004"],
+    "cats": ["Train TER"],
+    "trips": [
+        ["10", 0, [0, -1, 480, 1, 540, -1]],
+        ["20", 0, [1, -1, 550, 2, 600, -1]],
+        ["30", 0, [2, -1, 610, 3, 660, -1]],
+        ["40", 0, [1, -1, 543, 2, 580, -1]],
+    ],
+}
+
+
+def _with_trip(tt: dict, trip: list) -> dict:
+    return {**tt, "trips": [*tt["trips"], trip]}
+
+
+@needs_node
+def test_plan_chains_up_to_three_trains_and_prefers_fewer_changes(tmp_path):
+    # same first train, but train 10 also runs on to D (11:15): 15 min later, no change
+    slower_direct = {
+        **TT_MULTI,
+        "trips": [["10", 0, [0, -1, 480, 1, 540, 541, 3, 675, -1]], *TT_MULTI["trips"][1:]],
+    }
+    out = node(
+        """const fmt = (j) => [j.dep, j.arr, j.legs.map((l) => l.trip.train), j.gaps];
+const run = (tt, max) => plan.plan(plan.loadTimetable(tt), "87000001", "87000004", 450, 6, max).map(fmt);
+const out = { multi: run(input.multi), capped: run(input.multi, 2), fewer: run(input.fewer) };""",
+        tmp_path,
+        multi=TT_MULTI,
+        fewer=slower_direct,
+    )
+    assert out["multi"] == [[480, 660, ["10", "20", "30"], [10, 10]]]
+    assert out["capped"] == []  # needs 3 trains
+    assert out["fewer"] == [[480, 675, ["10"], []]]
+
+
+@needs_node
+def test_plan_crosses_midnight_with_the_next_days_timetable(tmp_path):
+    today = _with_trip(TT_MULTI, ["80", 0, [0, -1, 1410, 1, 1430, -1]])  # A 23:30 -> B 23:50
+    tomorrow = {
+        **TT_MULTI,
+        "date": "20261203",
+        "trips": [
+            ["90", 0, [1, -1, 5, 3, 45, -1]],  # B 00:05 -> D 00:45
+            ["70", 0, [0, -1, 20, 3, 90, -1]],  # A 00:20 -> D 01:30
+        ],
+    }
+    out = node(
+        """const tl = plan.combineTimetables(plan.loadTimetable(input.today), plan.loadTimetable(input.tomorrow));
+const fmt = (j) => [j.dep, j.arr, j.legs.map((l) => l.trip.train), j.gaps];
+const out = { journeys: plan.plan(tl, "87000001", "87000004", 1400).map(fmt),
+  alone: plan.plan(plan.loadTimetable(input.today), "87000001", "87000004", 1400).length,
+  ids: new Set(tl.trips.map((t) => t.id)).size === tl.trips.length };""",
+        tmp_path,
+        today=today,
+        tomorrow=tomorrow,
+    )
+    assert out["journeys"] == [[1410, 1485, ["80", "90"], [15]], [1460, 1530, ["70"], []]]
+    assert out["alone"] == 0
+    assert out["ids"]
+
+
+@needs_node
+def test_station_changes_on_foot_and_across_paris(tmp_path):
+    stations = {
+        "87000001": ["Quimper", 48.0, -4.1],
+        "87000002": ["Gare X", 46.0, 2.0],
+        "87000005": ["Gare X Ville", 46.0027, 2.0],  # 300 m away: 8 + 12 * 0.3 = 12 min on foot
+        "87000004": ["Annecy", 45.9, 6.1],
+        "87113001": ["Paris Est", 48.8768, 2.3592],
+        "87547000": ["Paris Austerlitz", 48.8424, 2.3653],  # 3.9 km: 25 + 4 * 3.9 = 40 min by metro
+        "87000009": ["Ville Lointaine", 46.03, 2.0],  # 3.3 km from Gare X, not Paris: no link
+    }
+    tt = {
+        "date": "20261202",
+        "stations": ["87000001", "87000002", "87000005", "87000004"],
+        "cats": ["Train TER"],
+        "trips": [
+            ["10", 0, [0, -1, 480, 1, 540, -1]],  # Quimper 08:00 -> Gare X 09:00
+            [
+                "20",
+                0,
+                [2, -1, 560, 3, 600, -1],
+            ],  # Gare X Ville 09:20 -> Annecy: 12 min walk + 8 min margin
+            ["30", 0, [2, -1, 555, 3, 590, -1]],  # 09:15: 3 min margin after the walk, too short
+        ],
+    }
+    out = node(
+        """const tr = plan.stationTransfers(input.stations);
+const tl = plan.loadTimetable(input.tt, tr);
+const [j] = plan.plan(tl, "87000001", "87000004", 450);
+const ctx = { feed: null, spec: null, rates: input.rates, timetable: tl };
+const [c] = plan.assess(ctx, j, tl.midnight).connections;
+const out = { links: Object.fromEntries([...tr].map(([k, v]) => [k, v.map(([u, m, mode]) => [u, m, mode])])),
+  journey: [j.dep, j.arr, j.legs.map((l) => l.trip.train), j.gaps, j.legs[1].walk],
+  conn: [c.uic, c.toUic, c.gap, c.walk.min],
+  without: plan.plan(plan.loadTimetable(input.tt), "87000001", "87000004", 450).length };""",
+        tmp_path,
+        stations=stations,
+        tt=tt,
+        rates=RATES,
+    )
+    assert out["links"] == {
+        "87000002": [["87000005", 12, "à pied"]],
+        "87000005": [["87000002", 12, "à pied"]],
+        "87547000": [["87113001", 40, "en métro"]],
+        "87113001": [["87547000", 40, "en métro"]],
+    }
+    assert out["journey"] == [480, 600, ["10", "20"], [8], {"min": 12, "mode": "à pied"}]
+    assert out["conn"] == ["87000002", "87000005", 8, 12]  # risk computed on the margin left
+    assert out["without"] == 0
+
+
+@needs_node
+def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
+    out = node(
+        """const t0 = plan.parisMidnight("20261202");
+const at = (m) => t0 + 60 * m;
+const feed = { trips: [{ tripId: "OCESN10F1187_F:TER:FR:Line::x", rel: 0, stops: [
+  { stopId: "StopPoint:OCETrain TER-87000002", arrTime: at(545), arrDelay: 300, depTime: null, depDelay: null, rel: 0 }] }] };
+const now = at(500);
+const out = { today: plan.liveRun(feed, "10", "87000002", at(540), now)?.k ?? null,
+  tomorrow: plan.liveRun(feed, "10", "87000002", at(540 + 1440), now),
+  other: plan.liveRun(feed, "11", "87000002", at(540), now) };""",
+        tmp_path,
+    )
+    assert out == {"today": 0, "tomorrow": None, "other": None}
+
+
 def test_every_class_used_by_the_page_script_is_styled():
     """Guards against losing CSS rules when editing index.html (it happened once)."""
     import re
