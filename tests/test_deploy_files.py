@@ -167,3 +167,12 @@ def test_env_example_lists_every_documented_variable_with_the_right_defaults():
     assert int(values["RUN_FOR_MINUTES"]) == defaults.run_for_minutes == 0
     assert values["TRIP_UPDATES_URL"] == defaults.trip_updates_url
     assert values["HF_TOKEN"] == ""  # never ship a secret in the example
+
+
+def test_github_workflows_are_valid_yaml():
+    """A step name with ': ' once made GitHub reject the nightly workflow silently."""
+    import yaml
+
+    for wf in (ROOT / ".github" / "workflows").glob("*.yml"):
+        doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        assert doc["jobs"], wf.name

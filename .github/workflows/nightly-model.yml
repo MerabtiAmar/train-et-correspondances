@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: "15 3 * * *" # 04:15 Paris in winter, after the collector's 03:00 upload
   workflow_dispatch: {}
+  push: # run once whenever this file changes, to check it end to end
+    branches: [main]
+    paths: [.github/workflows/nightly-model.yml]
 
 permissions:
   contents: write
@@ -29,7 +32,7 @@ jobs:
         with:
           version: "0.12.18"
 
-      - name: Install (dev group: polars, lightgbm, pytest)
+      - name: Install (dev group with polars, lightgbm, pytest)
         run: uv sync --frozen
 
       - name: Tests (Python and JS parity)
