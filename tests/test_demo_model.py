@@ -1,0 +1,171 @@
+"""The browser must compute exactly what Python trained on: model export, JS model, JS decoder,
+JS connection features (end to end against the real Python pipeline)."""
+
+import json
+import math
+import os
+import shutil
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+
+import lightgbm as lgb
+import numpy as np
+import pyarrow.parquet as pq
+import pytest
+from google.transit import gtfs_realtime_pb2 as gtfs
+from helpers import feed, stop, trip_entity
+
+from tc.ingest.decode import decode_feed, header_timestamp
+from tc.ingest.parse_tu import trip_update_rows
+from tc.ingest.reduce import Reducer
+from tc.learn.calibration import Isotonic
+from tc.learn.connections import events, pairs
+from tc.learn.connections_sameday import pair_state
+from tc.learn.demo_model import FEATURES, export, predict_exported
+from tc.learn.sameday import passed_stops
+from tc.learn.table import booking_horizon, build_table
+from tc.store.schema import TU_KEY, TU_SCHEMA, rows_to_table
+
+ROOT = Path(__file__).resolve().parent.parent
+CORE = (ROOT / "site" / "app" / "core.mjs").as_uri()
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node not installed")
+
+
+def run_node(script: str, payload: dict, tmp_path: Path) -> dict:
+    src, dst = tmp_path / "in.json", tmp_path / "out.json"
+    src.write_text(json.dumps(payload), encoding="utf-8")
+    code = (
+        f'import * as core from "{CORE}";\n'
+        'import { readFileSync, writeFileSync } from "node:fs";\n'
+        "const input = JSON.parse(readFileSync(process.env.TC_IN, 'utf8'));\n"
+        f"{script}\n"
+        "writeFileSync(process.env.TC_OUT, JSON.stringify(out));\n"
+    )
+    env = {**os.environ, "TC_IN": str(src), "TC_OUT": str(dst)}
+    res = subprocess.run(
+        [NODE, "--input-type=module", "-e", code], capture_output=True, text=True, env=env
+    )
+    assert res.returncode == 0, res.stderr
+    return json.loads(dst.read_text(encoding="utf-8"))
+
+
+def small_model():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(3000, len(FEATURES)))
+    x[rng.random(x.shape) < 0.15] = np.nan  # missing values, as in real features
+    x[:, 6] = rng.integers(0, 2, len(x))  # a boolean feature with exact zeros
+    y = ((np.nan_to_num(x[:, 2]) + 0.5 * x[:, 6] + rng.normal(size=len(x))) > 0.8).astype(float)
+    params = {
+        "objective": "binary",
+        "num_leaves": 15,
+        "min_data_in_leaf": 20,
+        "verbose": -1,
+        "seed": 0,
+    }
+    model = lgb.train(params, lgb.Dataset(x, y), 40)
+    iso = Isotonic().fit(model.predict(x), y)
+    return model, export(model, iso, {}), x
+
+
+def test_exported_trees_match_lightgbm():
+    model, spec, x = small_model()
+    expected = model.predict(x[:300])
+    mine = np.array([predict_exported(spec, list(row))[0] for row in x[:300]])
+    assert np.allclose(expected, mine, atol=1e-12)
+    assert spec["features"] == FEATURES and len(spec["trees"]) == 40
+
+
+@needs_node
+def test_js_model_matches_python(tmp_path):
+    _, spec, x = small_model()
+    rows = [[None if math.isnan(v) else v for v in row] for row in x[:300]]
+    out = run_node("const out = input.rows.map((r) => core.predict(input.spec, r));",
+                   {"spec": spec, "rows": rows}, tmp_path)  # fmt: skip
+    for row, got in zip(x[:300], out, strict=True):
+        raw, cal = predict_exported(spec, list(row))
+        assert got["raw"] == pytest.approx(raw, abs=1e-12)
+        assert got["calibrated"] == pytest.approx(cal, abs=1e-12)
+
+
+@needs_node
+def test_js_decoder_reads_the_real_sncf_snapshot(tmp_path):
+    path = ROOT / "tests" / "fixtures" / "trip_updates.pb"
+    msg = decode_feed(path.read_bytes())
+    out = run_node(
+        """const f = core.decodeFeed(readFileSync(input.path));
+const out = { ts: f.timestamp, trips: f.trips.length,
+  stops: f.trips.reduce((n, t) => n + t.stops.length, 0),
+  first: f.trips[0], cancelled: f.trips.filter((t) => t.rel === core.TRIP_CANCELED).length };""",
+        {"path": str(path)},
+        tmp_path,
+    )
+    trips = [e.trip_update for e in msg.entity if e.HasField("trip_update")]
+    assert out["ts"] == header_timestamp(msg)
+    assert out["trips"] == len(trips)
+    assert out["stops"] == sum(len(t.stop_time_update) for t in trips)
+    canc = sum(t.trip.schedule_relationship == gtfs.TripDescriptor.CANCELED for t in trips)
+    assert out["cancelled"] == canc
+    t0, s0 = trips[0], trips[0].stop_time_update[0]
+    first = out["first"]
+    assert first["tripId"] == t0.trip.trip_id and first["startDate"] == t0.trip.start_date
+    got = first["stops"][0]
+    assert got["stopId"] == s0.stop_id
+    assert got["arrDelay"] == (s0.arrival.delay if s0.arrival.HasField("delay") else None)
+    assert got["depTime"] == (s0.departure.time if s0.departure.HasField("time") else None)
+
+
+TA = "OCESN100F1187_F:TER:FR:Line::L1::87000001:87000003:3:1000:20261231"
+TB = "OCESN200F1187_F:TER:FR:Line::L2::87000002:87000009:2:1040:20261231"
+
+
+def stop_point(uic):
+    return f"StopPoint:OCETrain TER-{uic}"
+
+
+@needs_node
+def test_js_connection_features_match_the_python_pipeline(tmp_path):
+    t8 = int(datetime(2026, 11, 25, 8, 0, tzinfo=UTC).timestamp())
+    msg = feed(t8 + 3 * 3600)
+    m = 60
+    trip_entity(msg, trip_id=TA, start_date="20261125", stops=[
+        stop(stop_point("87000001"), 1, d_delay=7 * m, d_time=t8 + 7 * m),
+        stop(stop_point("87000002"), 2, a_delay=9 * m, a_time=t8 + 69 * m, d_delay=9 * m, d_time=t8 + 71 * m),
+        stop(stop_point("87000003"), 3, a_delay=9 * m, a_time=t8 + 129 * m),
+    ])  # fmt: skip
+    trip_entity(msg, trip_id=TB, start_date="20261125", stops=[
+        stop(stop_point("87000002"), 1, d_delay=0, d_time=t8 + 70 * m),
+        stop(stop_point("87000009"), 2, a_delay=0, a_time=t8 + 100 * m),
+    ])  # fmt: skip
+
+    # Python: the real pipeline (parser -> reducer -> archive file -> learning table -> pairs)
+    reducer = Reducer(TU_KEY)
+    reducer.add_snapshot(trip_update_rows(msg, msg.header.timestamp))
+    day = tmp_path / "data" / "reduced" / "date=2026-11-25" / "day.parquet"
+    day.parent.mkdir(parents=True)
+    pq.write_table(rows_to_table(reducer.rows(), TU_SCHEMA), day)
+    table, _ = build_table(tmp_path / "data")
+    arr, dep = events(table)
+    p = pairs(arr, dep)
+    assert p.select("trip", "trip_b", "gap").rows() == [(TA, TB, 10.0)]
+    py = pair_state(p, passed_stops(booking_horizon(table)), 30).row(0, named=True)
+
+    # JS: the same feed, asked 30 min before A's planned arrival (09:00 UTC -> 08:30)
+    out = run_node(
+        """const f = core.decodeFeed(Uint8Array.from(input.bytes));
+const r = core.connections(f, "100", "87000002", input.now, input.spec);
+const out = { features: r.connections.map((c) => c.features), trains: r.connections.map((c) => c.train) };""",
+        {"bytes": list(msg.SerializeToString()), "now": t8 + 30 * m,
+         "spec": {"transfer_min": 3, "features": FEATURES, "trees": [], "calibration": {"x": [0, 1], "y": [0, 1]}}},
+        tmp_path,
+    )  # fmt: skip
+    assert out["trains"] == ["200"]
+    js = out["features"][0]
+    for f in FEATURES:
+        want = py[f]
+        want = None if want is None else float(want)
+        got = js[f]
+        assert (got is None and want is None) or got == pytest.approx(want), f
+    assert js["known_delay_a"] == 7.0 and js["slack_now"] == pytest.approx(0.0)
+    assert js["has_known_b"] == 0 and js["hour"] == pytest.approx(10.0) and js["weekday"] == 3

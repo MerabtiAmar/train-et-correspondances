@@ -41,10 +41,23 @@ PARAMS = {
 STATE = ["known_delay", "skipped_so_far", "minutes_ahead", "has_known"]
 
 
-def pair_state(all_pairs: pl.DataFrame, passed: pl.DataFrame, lead: int) -> pl.DataFrame:
-    """Add the state of A and B at T = planned arrival of A - lead, and the remaining slack."""
-    p = all_pairs.with_row_index("pid").with_columns(
-        (pl.col("t") - pl.duration(minutes=lead)).alias("t_ask")
+def pair_state(
+    all_pairs: pl.DataFrame, passed: pl.DataFrame, lead: int | np.ndarray
+) -> pl.DataFrame:
+    """Add the state of A and B at T = planned arrival of A - lead, and the remaining slack.
+    `lead` (minutes) is one value for all pairs or one value per pair."""
+    lead_col = pl.Series(
+        "minutes_to_arrival", np.broadcast_to(np.asarray(lead, float), all_pairs.height)
+    )
+    p = (
+        all_pairs.with_row_index("pid")
+        .with_columns(lead_col)
+        .with_columns(
+            (
+                pl.col("t")
+                - pl.duration(seconds=(pl.col("minutes_to_arrival") * 60).round().cast(pl.Int64))
+            ).alias("t_ask")
+        )
     )
     a = state_at(
         p.select("pid", "start_date", pl.col("trip").alias("trip_id"), "t_ask", "rank_a", "t"),

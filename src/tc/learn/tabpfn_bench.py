@@ -1,6 +1,6 @@
 """Benchmark TabPFN-3 against LightGBM and B0 on the last test window (booking horizon).
 
-    uv run python -m tc.learn.tabpfn_bench --data <dir with learning_table.parquet>
+    uv run --group bench python -m tc.learn.tabpfn_bench --data <dir with learning_table.parquet>
 
 TabPFN-3 runs on CPU with at most 5 000 context rows, so it sees a random sample of the training
 window. To be fair, it also gets each train's history as features (B0 class probabilities),

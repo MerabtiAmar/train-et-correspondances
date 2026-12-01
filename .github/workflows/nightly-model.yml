@@ -1,0 +1,52 @@
+# Nightly: retrain the same-day connection model on the public HF archive and publish it to the
+# site (site/model, site/geo). Cloudflare redeploys the site on the resulting push. No secret:
+# the dataset is public and the push uses the built-in GITHUB_TOKEN.
+name: nightly-model
+
+on:
+  schedule:
+    - cron: "15 3 * * *" # 04:15 Paris in winter, after the collector's 03:00 upload
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-model
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HF_REPO: AmarMerabti/train-correspondances-gtfs-rt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.18"
+
+      - name: Install (dev group: polars, lightgbm, pytest)
+        run: uv sync --frozen
+
+      - name: Tests (Python and JS parity)
+        run: uv run pytest -q
+
+      - name: Train and export the model
+        run: >
+          uv run python -m tc.learn.demo_model --download --repo "$HF_REPO"
+          --data "$RUNNER_TEMP/hf" --out site
+
+      - name: Publish if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/model site/geo
+          if git diff --cached --quiet; then
+            echo "model unchanged"
+            exit 0
+          fi
+          git commit -m "Nightly model $(date -u +%F)"
+          git push

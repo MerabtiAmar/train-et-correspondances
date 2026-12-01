@@ -14,12 +14,14 @@ dependencies = [
 ]
 
 [dependency-groups]
+bench = [
+    "tabpfn>=10.3.0",
+]
 dev = [
     "lightgbm>=4.7.0",
     "polars>=2.2.0",
     "pytest>=8",
     "ruff>=0.6",
-    "tabpfn>=10.3.0",
 ]
 
 [build-system]
@@ -47,3 +49,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 "src/tc/learn/sameday.py" = ["E501"]  # report tables
 "src/tc/learn/connections.py" = ["E501"]  # report tables
 "src/tc/learn/connections_sameday.py" = ["E501"]  # report tables
+"src/tc/learn/demo_model.py" = ["E501"]  # report lines
+"tests/test_demo_model.py" = ["E501"]  # compact feed fixtures

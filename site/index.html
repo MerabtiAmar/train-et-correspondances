@@ -4,50 +4,77 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Train &amp; Correspondances</title>
-  <meta name="description" content="Probabilité de retard d'un train et de réussite d'une correspondance, à partir des données ouvertes SNCF.">
+  <meta name="description" content="Vais-je avoir ma correspondance ? Risque calculé en direct à partir des données ouvertes SNCF.">
   <style>
-    :root { --bg: #f7f7f5; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc; }
+    :root { --bg: #f7f7f5; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
+            --low: #1f8a4c; --mid: #b26b00; --high: #c0392b; --chip: #eef3f0; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #151614; --fg: #ececea; --muted: #a3a39d; --card: #1e1f1c; --accent: #4fc49b; --line: #33342f; }
+      :root { --bg: #151614; --fg: #ececea; --muted: #a3a39d; --card: #1e1f1c; --accent: #4fc49b; --line: #33342f;
+              --low: #4fc49b; --mid: #f0a43a; --high: #ff7b6b; --chip: #26302b; }
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 680px; margin: 0 auto; padding: 48px 16px 32px; }
-    h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 12px; }
-    p { margin: 0 0 14px; }
-    .lead { font-size: 1.1rem; color: var(--muted); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 24px 0; }
-    .card h2 { font-size: 1.05rem; margin: 0 0 10px; color: var(--accent); }
-    ul { margin: 0; padding-left: 20px; }
-    li { margin: 6px 0; }
-    footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 32px; }
+    main { max-width: 720px; margin: 0 auto; padding: 40px 16px 32px; }
+    h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 10px; }
+    h2 { font-size: 1.05rem; margin: 0 0 10px; color: var(--accent); }
+    p { margin: 0 0 12px; }
+    .lead { font-size: 1.08rem; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 22px 0; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; }
+    input { flex: 1 1 180px; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--accent); }
+    #go { padding: 10px 18px; background: var(--accent); color: #fff; }
+    #go:disabled { opacity: .5; cursor: default; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 6px 10px; background: var(--chip); color: var(--fg); border-color: var(--line); }
+    .chip:hover { border-color: var(--accent); }
+    .muted { color: var(--muted); font-size: .92rem; }
+    .warn { color: var(--mid); }
+    .conns { list-style: none; padding: 0; margin: 12px 0; }
+    .conn { display: grid; grid-template-columns: 56px 1fr 150px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .when { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .risk { font-size: .9rem; font-weight: 600; }
+    .bar { display: block; height: 6px; background: var(--line); border-radius: 3px; margin-bottom: 4px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: currentColor; }
+    .low { color: var(--low); } .mid { color: var(--mid); } .high { color: var(--high); }
+    @media (max-width: 520px) { .conn { grid-template-columns: 52px 1fr; } .risk { grid-column: 2; } }
+    ul.facts { margin: 0; padding-left: 20px; } ul.facts li { margin: 6px 0; }
+    footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 28px; }
   </style>
 </head>
 <body>
   <main>
     <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
-    <p class="lead">Un service gratuit qui estime, train par train, le risque de retard ou de suppression,
-      et la probabilité qu'une correspondance tienne. Calculé à partir des données ouvertes de la SNCF.</p>
+    <p class="lead">Entrez le numéro de votre train : on calcule, avec les retards en temps réel, le risque de rater
+      chaque correspondance possible à la gare où vous changez.</p>
 
     <div class="card">
-      <h2>Ce que montrent déjà les données</h2>
-      <ul>
+      <h2>Démo en direct</h2>
+      <form id="search">
+        <input id="train" inputmode="numeric" autocomplete="off" placeholder="Numéro du train (ex. 6211, 17423)" aria-label="Numéro du train">
+        <button id="go" type="submit" disabled>Chercher</button>
+      </form>
+      <p id="status" class="muted" style="margin-top:12px">Chargement du modèle…</p>
+      <div id="stops"></div>
+      <div id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2>Ce que montrent les données</h2>
+      <ul class="facts">
         <li>Sur 1,2 million de correspondances observées en novembre 2026, <strong>11 %</strong> auraient été manquées.</li>
         <li>Avec 5 à 9 minutes de marge en arrivant d'un TGV, <strong>1 sur 4</strong> est manquée.</li>
         <li>Au-delà de 10 minutes de marge, la plupart des échecs viennent d'une suppression de train.</li>
       </ul>
-    </div>
-
-    <div class="card">
-      <h2>Bientôt</h2>
-      <p>Une démonstration en direct&nbsp;: indiquez vos deux trains, et voyez le risque de rater la
-        correspondance, mis à jour avec les retards en temps réel.</p>
+      <div id="model-info" class="muted" style="margin-top:12px"></div>
     </div>
 
     <footer>
-      <p>Données SNCF Voyageurs, licence ODbL. Archive dérivée publiée sous la même licence.</p>
+      <p>Données SNCF Voyageurs, licence ODbL. Archive dérivée publiée sous la même licence.
+        Estimation indicative, sans garantie : vérifiez toujours les informations officielles avant de voyager.</p>
       <p>Projet indépendant, non affilié à la SNCF.</p>
     </footer>
   </main>
+  <script type="module" src="app/ui.mjs"></script>
 </body>
 </html>

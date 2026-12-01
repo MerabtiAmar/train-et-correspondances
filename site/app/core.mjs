@@ -1,0 +1,283 @@
+// Shared by the page (ui.mjs) and the tests (tests/js/*.mjs): no DOM, no dependency.
+// 1. a minimal GTFS-RT decoder (only the TripUpdate fields we use);
+// 2. the live features of a connection, defined exactly as in tc/learn/sameday.py and
+//    tc/learn/connections_sameday.py (only stops already passed at question time are used);
+// 3. evaluation of the exported LightGBM trees + isotonic calibration (tc/learn/demo_model.py).
+
+// ---- protobuf ------------------------------------------------------------------------------
+
+class Reader {
+  constructor(bytes) {
+    this.b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    this.p = 0;
+  }
+  eof() {
+    return this.p >= this.b.length;
+  }
+  // { lo: low 32 bits (unsigned), num: value as a Number (exact below 2^53) }
+  varint() {
+    let lo = 0;
+    let num = 0;
+    let shift = 0;
+    let byte;
+    do {
+      byte = this.b[this.p++];
+      const part = byte & 0x7f;
+      if (shift < 32) lo = (lo | (part << shift)) >>> 0;
+      num += part * 2 ** shift;
+      shift += 7;
+    } while (byte & 0x80);
+    return { lo, num };
+  }
+  bytes() {
+    const n = this.varint().num;
+    const out = this.b.subarray(this.p, this.p + n);
+    this.p += n;
+    return out;
+  }
+  skip(wire) {
+    if (wire === 0) this.varint();
+    else if (wire === 1) this.p += 8;
+    else if (wire === 2) this.bytes();
+    else if (wire === 5) this.p += 4;
+    else throw new Error(`unsupported protobuf wire type ${wire}`);
+  }
+  *fields() {
+    while (!this.eof()) {
+      const key = this.varint().lo;
+      yield [key >>> 3, key & 7];
+    }
+  }
+}
+
+const utf8 = new TextDecoder();
+export const TRIP_CANCELED = 3;
+export const STOP_SKIPPED = 1;
+
+function stopTimeEvent(bytes) {
+  const r = new Reader(bytes);
+  const e = { delay: null, time: null };
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 0) e.delay = r.varint().lo | 0; // int32, may be negative
+    else if (f === 2 && w === 0) e.time = r.varint().num;
+    else r.skip(w);
+  }
+  return e;
+}
+
+function stopTimeUpdate(bytes) {
+  const r = new Reader(bytes);
+  const s = { seq: null, stopId: null, rel: 0, arrDelay: null, arrTime: null, depDelay: null, depTime: null };
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 0) s.seq = r.varint().lo;
+    else if (f === 2 && w === 2) ({ delay: s.arrDelay, time: s.arrTime } = stopTimeEvent(r.bytes()));
+    else if (f === 3 && w === 2) ({ delay: s.depDelay, time: s.depTime } = stopTimeEvent(r.bytes()));
+    else if (f === 4 && w === 2) s.stopId = utf8.decode(r.bytes());
+    else if (f === 5 && w === 0) s.rel = r.varint().lo;
+    else r.skip(w);
+  }
+  return s;
+}
+
+function tripDescriptor(bytes, trip) {
+  const r = new Reader(bytes);
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 2) trip.tripId = utf8.decode(r.bytes());
+    else if (f === 3 && w === 2) trip.startDate = utf8.decode(r.bytes());
+    else if (f === 4 && w === 0) trip.rel = r.varint().lo;
+    else r.skip(w);
+  }
+}
+
+function tripUpdate(bytes) {
+  const r = new Reader(bytes);
+  const trip = { tripId: null, startDate: null, rel: 0, stops: [] };
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 2) tripDescriptor(r.bytes(), trip);
+    else if (f === 2 && w === 2) trip.stops.push(stopTimeUpdate(r.bytes()));
+    else r.skip(w);
+  }
+  return trip;
+}
+
+export function decodeFeed(buffer) {
+  const r = new Reader(buffer);
+  const feed = { timestamp: 0, trips: [] };
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 2) {
+      const h = new Reader(r.bytes());
+      for (const [hf, hw] of h.fields()) {
+        if (hf === 3 && hw === 0) feed.timestamp = h.varint().num;
+        else h.skip(hw);
+      }
+    } else if (f === 2 && w === 2) {
+      const e = new Reader(r.bytes());
+      for (const [ef, ew] of e.fields()) {
+        if (ef === 3 && ew === 2) feed.trips.push(tripUpdate(e.bytes()));
+        else e.skip(ew);
+      }
+    } else r.skip(w);
+  }
+  return feed;
+}
+
+// ---- trips and stops -----------------------------------------------------------------------
+
+export const TRIP_ADDED = 1;
+export const trainNumber = (tripId) => (tripId || "").match(/^OCE[A-Z]+?(\d+)/)?.[1] ?? null;
+const PUBLISHED_ID = /^OCE[A-Z]+?\d+[A-Z][^:]*:[^:]+:FR:Line::/;
+
+/** Same scope as training (tc.learn.table.booking_horizon + connections.is_train): trains of the
+ *  published plan only, no coaches, no trips added in real time, no short ids. */
+export function isPublishedTrain(trip) {
+  if (trip.rel === TRIP_ADDED || !PUBLISHED_ID.test(trip.tripId || "")) return false;
+  const cat = categoryOf(trip.stops[0]?.stopId) ?? "";
+  return !cat.startsWith("Car") && !cat.startsWith("Navette");
+}
+export const uicOf = (stopId) => (stopId || "").match(/(\d{8})$/)?.[1] ?? null;
+export const categoryOf = (stopId) => (stopId || "").match(/^StopPoint:OCE(.*)-\d{8}$/)?.[1] ?? null;
+
+const minus = (a, b) => (a == null || b == null ? null : a - b);
+
+/** Stops with planned / actual times (epoch s) and delays (min), sorted by planned time. */
+export function enrich(trip) {
+  const cancelled = trip.rel === TRIP_CANCELED;
+  const stops = trip.stops.map((s) => {
+    const plannedArr = minus(s.arrTime, s.arrDelay);
+    const plannedDep = minus(s.depTime, s.depDelay);
+    const delaySec = s.arrDelay ?? s.depDelay;
+    return {
+      ...s,
+      uic: uicOf(s.stopId),
+      category: categoryOf(s.stopId),
+      plannedArr,
+      plannedDep,
+      planned: plannedArr ?? plannedDep,
+      actual: s.arrTime ?? s.depTime,
+      delayMin: delaySec == null ? null : delaySec / 60,
+      skipped: cancelled || s.rel === STOP_SKIPPED,
+    };
+  });
+  // Keep feed order for stops without any time (cancelled trips), otherwise planned order.
+  if (stops.every((s) => s.planned != null)) stops.sort((a, b) => a.planned - b.planned);
+  return { ...trip, train: trainNumber(trip.tripId), cancelled, stops };
+}
+
+/** State of a run at time `now` from its stops ranked before `rank` (tc.learn.sameday.state_at).
+ *  A stop counts once passed: actual time <= now, or planned time <= now if it was skipped. */
+export function runState(stops, rank, targetPlanned, now) {
+  let last = -1;
+  let skipped = 0;
+  for (let j = 0; j < rank; j++) {
+    const s = stops[j];
+    const tPass = s.skipped ? s.planned : s.actual;
+    if (tPass == null || tPass > now) continue;
+    last = j;
+    if (s.skipped) skipped += 1;
+  }
+  if (last < 0) return { knownDelay: null, skippedSoFar: 0, minutesAhead: null, hasKnown: false };
+  const s = stops[last];
+  return {
+    knownDelay: s.skipped ? null : s.delayMin,
+    skippedSoFar: skipped,
+    minutesAhead: minus(targetPlanned, s.planned) == null ? null : Math.trunc((targetPlanned - s.planned) / 60),
+    hasKnown: true,
+  };
+}
+
+const WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+const parisParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
+});
+
+export function parisClock(epochSec) {
+  const parts = Object.fromEntries(parisParts.formatToParts(new Date(epochSec * 1000)).map((p) => [p.type, p.value]));
+  return { hour: Number(parts.hour) + Number(parts.minute) / 60, weekday: WEEKDAY[parts.weekday] };
+}
+
+/** Connections from train A at station `uic`: departures 5-30 min after A's planned arrival. */
+export function connections(feed, trainA, uic, now, spec) {
+  const trips = feed.trips.map(enrich);
+  const runsA = trips.filter((t) => t.train === trainA);
+  let best = null;
+  for (const run of runsA) {
+    const k = run.stops.findIndex((s, i) => i > 0 && s.uic === uic);
+    if (k < 0) continue;
+    const t = run.stops[k].plannedArr ?? run.stops[k].planned;
+    if (t == null) continue;
+    if (!best || Math.abs(t - now) < Math.abs(best.t - now)) best = { run, k, t };
+  }
+  if (!best) return null;
+  const { run: a, k: kA, t: tArr } = best;
+  const stopA = a.stops[kA];
+  const stateA = runState(a.stops, kA, tArr, now);
+  const minutesToArrival = (tArr - now) / 60;
+  const { hour, weekday } = parisClock(tArr);
+  const out = [];
+  for (const b of trips) {
+    if (b.train === trainA || b.tripId === a.tripId || !isPublishedTrain(b)) continue;
+    const kB = b.stops.findIndex((s, i) => i < b.stops.length - 1 && s.uic === uic);
+    if (kB < 0) continue;
+    const stopB = b.stops[kB];
+    const tDep = stopB.plannedDep ?? stopB.planned;
+    if (tDep == null) continue;
+    const gap = (tDep - tArr) / 60;
+    if (gap < 5 || gap > 30) continue;
+    const stateB = runState(b.stops, kB, tDep, now);
+    const slack = gap - spec.transfer_min - (stateA.knownDelay ?? 0) + Math.max(stateB.knownDelay ?? 0, 0);
+    const features = {
+      minutes_to_arrival: minutesToArrival, gap, slack_now: slack,
+      known_delay_a: stateA.knownDelay, minutes_ahead_a: stateA.minutesAhead,
+      skipped_so_far_a: stateA.skippedSoFar, has_known_a: stateA.hasKnown ? 1 : 0,
+      known_delay_b: stateB.knownDelay, minutes_ahead_b: stateB.minutesAhead,
+      skipped_so_far_b: stateB.skippedSoFar, has_known_b: stateB.hasKnown ? 1 : 0, hour, weekday,
+    };
+    const certain = stopA.skipped ? "votre train ne s'arrête pas / est supprimé" : stopB.skipped ? "correspondance supprimée" : null;
+    const p = certain ? { raw: 1, calibrated: 1 } : predict(spec, spec.features.map((f) => features[f]));
+    const lastUic = b.stops[b.stops.length - 1]?.uic ?? null;
+    out.push({
+      train: b.train, category: stopB.category ?? categoryOf(b.stops[0]?.stopId), tripId: b.tripId,
+      destinationUic: lastUic, plannedDep: tDep, gap, stateB, features, certain, risk: p.calibrated,
+    });
+  }
+  out.sort((x, y) => x.plannedDep - y.plannedDep);
+  return { trainA, uic, plannedArr: tArr, minutesToArrival, stateA, stopA, connections: out };
+}
+
+// ---- model ---------------------------------------------------------------------------------
+
+/** Same semantics as LightGBM numerical splits (mirrored in tc.learn.demo_model.tree_value). */
+export function evalTree(node, x) {
+  while (node.v === undefined) {
+    const raw = x[node.f];
+    const missing = raw == null || Number.isNaN(raw);
+    if ((node.m === "NaN" && missing) || (node.m === "Zero" && (missing || raw === 0))) {
+      node = node.d ? node.l : node.r;
+    } else {
+      node = (missing ? 0 : raw) <= node.t ? node.l : node.r;
+    }
+  }
+  return node.v;
+}
+
+function interp(x, xs, ys) {
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
+  let lo = 0;
+  let hi = xs.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] <= x) lo = mid;
+    else hi = mid;
+  }
+  const span = xs[hi] - xs[lo];
+  return span === 0 ? ys[hi] : ys[lo] + ((x - xs[lo]) / span) * (ys[hi] - ys[lo]);
+}
+
+/** { raw, calibrated } probability of missing the connection. `x` follows spec.features. */
+export function predict(spec, x) {
+  let sum = 0;
+  for (const tree of spec.trees) sum += evalTree(tree, x);
+  const raw = 1 / (1 + Math.exp(-sum));
+  return { raw, calibrated: interp(raw, spec.calibration.x, spec.calibration.y) };
+}

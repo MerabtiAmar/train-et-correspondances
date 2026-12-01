@@ -1237,12 +1237,14 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+bench = [
+    { name = "tabpfn" },
+]
 dev = [
     { name = "lightgbm" },
     { name = "polars" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "tabpfn" },
 ]
 
 [package.metadata]
@@ -1256,12 +1258,12 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+bench = [{ name = "tabpfn", specifier = ">=10.3.0" }]
 dev = [
     { name = "lightgbm", specifier = ">=4.7.0" },
     { name = "polars", specifier = ">=2.2.0" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
-    { name = "tabpfn", specifier = ">=10.3.0" },
 ]
 
 [[package]]
