@@ -1,24 +1,23 @@
 # Progress
 
 ## Status
-Phase 0: collector **in production** since 2026-11-16 on its own Always Free VM `tc-collector`
-(E2.1.Micro, 952 MB + 2 GB swap, Docker), `ssh tc-vm`. Family VM `siwel-turn` untouched, off-limits.
-Health 2026-12-01: 15 days uploaded (11-16 -> 11-30, ~17 MB/day), 0 restart, 0 OOM, no error;
-memory peak 462 MB / 768 MB over two weeks (watch it; ADR 0005 predicted 335 MB on Windows).
-Data audit 2026-12-01 (details in docs/DATA.md and .claude/rules/gtfs-rt.md):
-- collection: 720/720 polls per day, ~719 distinct snapshots, no gap, 1-2 empty cycles per night;
-- the feed lists **all** trains (80 % of rows at 0 s); vs static schedule: TGV/OUIGO/Intercités/
-  Lyria/ICE 100 %, TER trains 99.5 %, TER buses partial; ~12 k trains and ~100 k rows per weekday;
-- labels are realised delays: 99.4 % of stops observed up to or after the passage, delay always set;
-- cancellations: 300-500 trains/weekday CANCELED; alerts: cause/effect useless, French text usable.
-`uv run pytest -q`: 99 passed; ruff clean. ADRs 0001-0005; autonomy rule and VM layout in CLAUDE.md.
+Collector in production since 2026-11-16 on its own VM `tc-collector` (`ssh tc-vm`); family VM
+`siwel-turn` off-limits. 15 days on HF; all trains listed, labels are realised delays (docs/DATA.md).
+2026-12-01, Phase 1-2 started (`src/tc/learn/`, ADR 0006, docs/experiments/2026-12-01-first-model.md):
+- learning table: 1.2 M rows (train run x stop), 6 classes; booking horizon keeps the published plan
+  (1.13 M rows, 27 k trips). Two leaks found and removed (ADDED trips, short trip ids).
+- LightGBM vs B0 (rolling origin, 2 folds): +5.2 % / +3.9 % Brier, AUC 0.67-0.69, ECE 5.3 / 2.9 pt.
+  Gate (>= 10 % vs B0, ECE <= 3) not reached yet; real but modest signal.
+- TabPFN-3 (5 000 rows, CPU): +5.7 % vs B0, ECE 1.9, beats LightGBM (bootstrap CI > 0); weights are
+  non-commercial and slow on CPU: benchmark only. TabPFN token already on the PC (since 2026-08).
+`uv run pytest -q`: all green; ruff clean. ML deps (polars, lightgbm, tabpfn, torch) in dev group only.
+Run: `uv run python -m tc.learn.evaluate --data <dir> --download --repo <user/dataset>`.
 
 ## Next
-1. Phase 1 labelling table (one row per train run x stop: planned time, realised delay, cancelled),
-   coverage dashboard; the 4-week gate (>= 90 % TGV/IC labelled) can be checked mid-December.
-2. Phase 0: interview guide + waiting-list page (owner runs the interviews, Cloudflare account).
-3. Optional hardening: HF token limited to this one dataset.
+1. LightGBM + explicit train-history features (out-of-fold) + calibration on a held-out day.
+2. Weather, holidays, strikes/works (alert text) features; re-run weekly as history grows.
+3. Phase 0 still open: interview guide, waiting-list page (owner: interviews, Cloudflare account).
 
 ## Open questions
-- Memory peak 462 MB: find which step (compaction, static conversion, upload) if it keeps rising.
-- Dry-run at `MAX_LOCAL_MB`: raw samples pause, reduced data keeps being written (ADR 0003). Kept.
+- Collector memory peak 462 MB / 768 MB: watch.
+- Optional hardening: HF token limited to the one dataset.

@@ -15,8 +15,11 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "lightgbm>=4.7.0",
+    "polars>=2.2.0",
     "pytest>=8",
     "ruff>=0.6",
+    "tabpfn>=10.3.0",
 ]
 
 [build-system]
