@@ -1,220 +1,312 @@
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
+import { assess, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
-const FEED_MAX_AGE_S = 90;
 const $ = (id) => document.getElementById(id);
-const hhmm = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
-const fmtTime = (s) => (s == null ? "?" : hhmm.format(new Date(s * 1000)));
-const pct = (p) => `${Math.round(100 * p)} %`;
 const nowS = () => Date.now() / 1000;
+const ymd = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(epoch * 1000)).replaceAll("-", "");
+const hhmmFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+const clock = (epoch) => hhmmFmt.format(new Date(epoch * 1000));
+const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 
-let spec = null;
-let names = {};
-let byName = new Map(); // station name -> uic (stations present in the live feed)
-let feed = null;
-let feedAt = 0;
+const state = { spec: null, rates: null, stations: {}, tables: {}, index: null, feed: null, feedAt: 0, from: null, to: null, when: "now", journeys: [] };
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") node.className = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) if (c != null && c !== false) node.append(c instanceof Node ? c : String(c));
   return node;
 }
-const station = (uic) => names[uic] ?? `gare ${uic}`;
-const delayText = (d) => (d == null ? "retard inconnu" : d >= 1 ? `+${Math.round(d)} min` : d <= -1 ? `${Math.round(d)} min` : "à l'heure");
 const show = (id, ...nodes) => $(id).replaceChildren(...nodes);
-const riskClass = (p) => (p >= 0.4 ? "high" : p >= 0.15 ? "mid" : "low");
-const trainLabel = (cat, num) => `${cat ?? "Train"} ${num}`;
+const stationName = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
+const delayText = (d) => (d == null ? "" : d >= 1 ? `+${Math.round(d)} min` : "à l'heure");
 
-async function loadFeed(force = false) {
-  if (!force && feed && nowS() - feedAt < FEED_MAX_AGE_S) return feed;
-  show("status", "Chargement des trains en circulation…");
+// ---- data ----------------------------------------------------------------------------------
+
+async function timetableFor(day) {
+  if (!state.tables[day]) {
+    const res = await fetch(`geo/timetable-${day}.json`);
+    if (!res.ok) throw new Error(`horaires du ${day.slice(6)}/${day.slice(4, 6)} pas encore publiés`);
+    state.tables[day] = loadTimetable(await res.json());
+  }
+  return state.tables[day];
+}
+
+async function loadFeed() {
+  if (state.feed && nowS() - state.feedAt < 90) return state.feed;
   const res = await fetch(FEED_URL, { cache: "no-store" });
-  if (!res.ok) throw new Error(`flux SNCF indisponible (HTTP ${res.status})`);
-  feed = decodeFeed(await res.arrayBuffer());
-  feedAt = nowS();
-  prepare(feed);
-  show("status", `Temps réel SNCF de ${fmtTime(feed.timestamp)} · ${feed.trips.length} trains en circulation ou au départ dans l'heure. `,
-    el("button", { type: "button", class: "link", onclick: () => refresh() }, "Actualiser"));
-  return feed;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  state.feed = decodeFeed(await res.arrayBuffer());
+  state.feedAt = nowS();
+  prepare(state.feed);
+  show("live-status", `Retards en direct à jour (${clock(state.feed.timestamp)}).`);
+  return state.feed;
 }
 
-// ---- 1. live highlights ----------------------------------------------------------------------
+// ---- station fields with suggestions -------------------------------------------------------
 
-function highlights() {
+function stationField(key) {
+  const input = $(key);
+  const list = $(`${key}-list`);
+  let options = [];
+  let active = -1;
+  const pick = (s) => {
+    state[key] = s;
+    input.value = s.name;
+    list.hidden = true;
+    if (key === "from" && !state.to) $("to").focus();
+  };
+  const render = () => {
+    list.replaceChildren(...options.map((s, i) =>
+      el("li", { role: "option", class: i === active ? "active" : "", "aria-selected": i === active, onmousedown: (e) => { e.preventDefault(); pick(s); } },
+        el("span", {}, s.name), el("span", { class: "muted small" }, `${s.weight} trains/jour`))));
+    list.hidden = !options.length;
+  };
+  input.addEventListener("input", () => {
+    state[key] = null;
+    options = state.index ? searchStations(state.index, input.value, 8) : [];
+    active = options.length ? 0 : -1;
+    render();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      active = (active + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+      render();
+      e.preventDefault();
+    } else if (e.key === "Enter" && active >= 0) {
+      pick(options[active]);
+      e.preventDefault();
+    } else if (e.key === "Escape") list.hidden = true;
+  });
+  input.addEventListener("blur", () => {
+    if (!state[key] && options.length) pick(options[0]); // forgiving: keep the best match
+    list.hidden = true;
+  });
+}
+
+function setStation(key, s) {
+  state[key] = s;
+  $(key).value = s?.name ?? "";
+}
+
+// ---- search --------------------------------------------------------------------------------
+
+function requestedStart() {
   const now = nowS();
-  const found = [];
-  for (const [uic] of busiestStations(feed, now, 15)) {
-    for (const a of arrivalsAt(feed, uic, now, 45)) {
-      if (a.cancelled || !a.state.hasKnown || a.plannedArr < now + 5 * 60) continue;
-      const r = connections(feed, a.train, uic, now, spec);
-      for (const c of r?.connections ?? []) if (!c.certain) found.push({ uic, a, r, c });
-    }
-  }
-  found.sort((x, y) => y.c.risk - x.c.risk);
-  const seen = new Set();
-  const picked = [];
-  for (const h of found) {
-    const key = `${h.uic}|${h.a.train}`;
-    if (seen.has(key) || h.c.risk < 0.25) continue;
-    seen.add(key);
-    picked.push(h);
-    if (picked.length === 4) break;
-  }
-  if (!picked.length) {
-    show("live", el("p", { class: "muted" }, "Pas de correspondance très risquée en ce moment dans les grandes gares : le réseau roule bien."));
-    return;
-  }
-  show("live", el("ul", { class: "list" }, picked.map(({ uic, a, c }) =>
-    el("li", { class: "item clickable", onclick: () => openStation(uic, a.train) },
-      el("div", {},
-        el("strong", {}, station(uic)), ` · arrivée du ${trainLabel(a.category, a.train)} à ${fmtTime(a.plannedArr)} `,
-        el("span", { class: a.state.knownDelay >= 5 ? "mid" : "muted" }, `(${delayText(a.state.knownDelay)})`),
-        el("div", { class: "muted" }, `correspondance ${trainLabel(c.category, c.train)} vers ${station(c.destinationUic)} à ${fmtTime(c.plannedDep)}, marge ${Math.round(c.gap)} min`)),
-      riskBadge(c.risk)))));
+  if (state.when === "now") return { day: ymd(now), afterMin: null, now };
+  const [h, m] = ($("time").value || "08:00").split(":").map(Number);
+  const day = ymd(now + (state.when === "tomorrow" ? 86400 : 0));
+  return { day, afterMin: h * 60 + m, now };
 }
 
-function riskBadge(p) {
-  return el("div", { class: `risk ${riskClass(p)}` },
-    el("span", { class: "bar" }, el("span", { style: `width:${Math.max(3, Math.round(100 * p))}%` })), `${pct(p)} de risque`);
-}
-
-// ---- 2. station -> arrivals -> connections ---------------------------------------------------
-
-function buildStationChoices() {
-  const now = nowS();
-  const busy = busiestStations(feed, now, 400, 90);
-  byName = new Map();
-  for (const [uic] of busy) if (names[uic] && !byName.has(names[uic])) byName.set(names[uic], uic);
-  $("stations").replaceChildren(...[...byName.keys()].sort((a, b) => a.localeCompare(b, "fr")).map((n) => el("option", { value: n })));
-  show("quick", busy.slice(0, 8).filter(([u]) => names[u]).map(([uic]) =>
-    el("button", { type: "button", class: "chip", onclick: () => openStation(uic) }, station(uic))));
-}
-
-function openStation(uic, train = null) {
-  $("station").value = station(uic);
-  const now = nowS();
-  const arrivals = arrivalsAt(feed, uic, now, 60);
-  show("result");
-  if (!arrivals.length) {
-    show("arrivals", el("p", { class: "muted" }, `Aucun train n'arrive à ${station(uic)} dans l'heure (dans le flux temps réel).`));
-    return;
-  }
-  show("arrivals",
-    el("p", {}, el("strong", {}, `Trains arrivant à ${station(uic)}`), el("span", { class: "muted" }, " · touchez le vôtre")),
-    el("ul", { class: "list" }, arrivals.map((a) =>
-      el("li", { class: `item clickable${a.train === train ? " selected" : ""}`, onclick: (ev) => { markSelected(ev.currentTarget); showConnections(uic, a.train); } },
-        el("div", { class: "when" }, fmtTime(a.plannedArr)),
-        el("div", {}, el("strong", {}, trainLabel(a.category, a.train)), ` de ${station(a.originUic)}`,
-          el("div", { class: "muted" }, a.cancelled ? "supprimé" : a.state.hasKnown ? delayText(a.state.knownDelay) : "pas encore parti"))))));
-  if (train) showConnections(uic, train);
-  $("arrivals").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function markSelected(li) {
-  for (const x of li.parentElement.children) x.classList.remove("selected");
-  li.classList.add("selected");
-}
-
-function showConnections(uic, train) {
-  const now = nowS();
-  const r = connections(feed, train, uic, now, spec);
-  if (!r) return show("result", el("p", { class: "warn" }, "Arrêt introuvable pour ce train."));
-  const lead = Math.round(r.minutesToArrival);
-  const intro = el("p", {},
-    el("strong", {}, `${trainLabel(r.stopA.category, train)} → ${station(uic)}`),
-    ` : arrivée prévue ${fmtTime(r.plannedArr)}`,
-    r.stateA.hasKnown ? `, ${delayText(r.stateA.knownDelay)} actuellement` : ", pas encore parti",
-    lead >= 0 ? ` (dans ${lead} min).` : " (déjà arrivé).");
-  const notes = lead > 60 ? [el("p", { class: "muted" }, "Plus de 60 min avant l'arrivée : estimation moins précise.")] : [];
-  if (!r.connections.length) {
-    return show("result", intro, ...notes, el("p", { class: "muted" },
-      "Aucune correspondance de 5 à 30 min dans le flux temps réel pour l'instant (seuls les trains partant dans l'heure y figurent)."));
-  }
-  show("result", intro, ...notes,
-    el("ul", { class: "list" }, r.connections.map((c) =>
-      el("li", { class: "item" },
-        el("div", { class: "when" }, fmtTime(c.plannedDep)),
-        el("div", {}, el("strong", {}, trainLabel(c.category, c.train)), ` vers ${station(c.destinationUic)}`,
-          el("div", { class: "muted" }, `marge prévue ${Math.round(c.gap)} min`,
-            c.stateB.hasKnown && c.stateB.knownDelay >= 1 ? ` · ce train a lui-même ${delayText(c.stateB.knownDelay)}` : "",
-            c.certain ? ` · ${c.certain}` : "")),
-        riskBadge(c.risk)))),
-    el("p", { class: "muted" }, "Risque de rater la correspondance en comptant 3 min pour changer de quai, suppressions comprises."));
-  $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
-
-// ---- 3. by train number (optional) -----------------------------------------------------------
-
-function openTrain(number) {
-  const now = nowS();
-  const run = prepare(feed).trips.find((t) => t.train === number);
-  if (!run) {
-    show("arrivals", el("p", { class: "warn" }, `Le train ${number} n'est pas dans le flux temps réel (seuls les trains en circulation ou partant dans l'heure y sont).`));
-    return show("result");
-  }
-  const state = runState(run.stops, run.stops.length, null, now);
-  const upcoming = run.stops.filter((s, i) => i > 0 && (s.actual ?? s.planned ?? 0) >= now - 300);
-  show("result");
-  show("arrivals",
-    el("p", {}, el("strong", {}, trainLabel(run.stops[0]?.category, number)),
-      ` ${station(run.stops[0]?.uic)} → ${station(run.stops[run.stops.length - 1]?.uic)} · `,
-      run.cancelled ? "supprimé" : state.hasKnown ? delayText(state.knownDelay) : "pas encore parti"),
-    el("p", { class: "muted" }, "Où changez-vous de train ?"),
-    el("div", { class: "chips" }, upcoming.map((s) =>
-      el("button", { type: "button", class: "chip", onclick: () => showConnections(s.uic, number) },
-        `${station(s.uic)} · ${fmtTime(s.plannedArr ?? s.planned)}`))));
-}
-
-// ---- wiring ----------------------------------------------------------------------------------
-
-function renderModelInfo() {
-  const h = spec.held_out;
-  const parts = Object.entries(h.by_question_time).map(([k, v]) =>
-    `${k} avant l'arrivée : ${Math.round(100 * v.brier_gain_vs_margin_rule)} % plus précis que la seule marge`);
-  show("model-info", `Modèle réentraîné chaque nuit sur ${spec.pairs.toLocaleString("fr-FR")} correspondances réelles (${spec.data_days[0]} → ${spec.data_days[1]}), vérifié sur des jours qu'il n'avait pas vus : ${parts.join(" ; ")}.`);
-}
-
-async function refresh() {
+async function search(ev) {
+  ev?.preventDefault();
+  if (!state.from || !state.to) return show("results", el("p", { class: "warn" }, "Choisissez une gare de départ et une gare d'arrivée dans les suggestions."));
+  if (state.from.uic === state.to.uic) return show("results", el("p", { class: "warn" }, "Départ et arrivée sont la même gare."));
+  remember(state.from, state.to);
+  show("results", el("p", { class: "muted" }, "Recherche des trajets…"));
   try {
-    await loadFeed(true);
-    buildStationChoices();
-    highlights();
+    const { day, afterMin, now } = requestedStart();
+    const tl = await timetableFor(day);
+    const after = afterMin ?? Math.floor((now - tl.midnight) / 60) - 2;
+    const journeys = plan(tl, state.from.uic, state.to.uic, after, 6);
+    state.journeys = { tl, list: journeys };
+    renderJourneys();
+    loadFeed().then(renderJourneys).catch(() => show("live-status", "Retards en direct indisponibles : horaires prévus seulement."));
   } catch (e) {
-    show("status", el("span", { class: "high" }, `Erreur : ${e.message}`));
+    show("results", el("p", { class: "warn" }, `Impossible de chercher : ${e.message}.`));
   }
 }
+
+function renderJourneys() {
+  const { tl, list } = state.journeys;
+  if (!list.length) {
+    return show("results", el("p", { class: "muted" },
+      `Aucun trajet direct ou avec une seule correspondance de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} dans les 4 heures qui suivent.`));
+  }
+  const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, timetable: tl };
+  const now = nowS();
+  const assessed = list.map((j) => assess(ctx, j, now));
+  show("results",
+    el("p", { class: "muted" }, `${stationName(state.from.uic)} → ${stationName(state.to.uic)} · touchez un trajet pour le détail`),
+    el("ul", { class: "journeys" }, assessed.map((j, i) => journeyCard(j, assessed.slice(i + 1), tl, now))));
+}
+
+function trainTag(trip) {
+  const short = { "Train TER": "TER", "TGV INOUI": "TGV", INTERCITES: "Intercités", "INTERCITES de nuit": "Intercités de nuit" };
+  return `${short[trip.category] ?? trip.category} ${trip.train}`;
+}
+
+function liveDelay(trip, uic, now) {
+  if (!state.feed) return null;
+  const run = prepare(state.feed).trips.find((t) => t.train === trip.train);
+  if (!run) return null;
+  const k = run.stops.findIndex((s) => s.uic === uic);
+  if (run.cancelled) return { cancelled: true };
+  const st = runState(run.stops, k >= 0 ? k + 1 : run.stops.length, null, now);
+  return st.hasKnown ? { delay: st.knownDelay } : null;
+}
+
+function journeyCard(j, later, tl, now) {
+  const direct = j.legs.length === 1;
+  const [label, tone] = direct ? ["Direct", "low"] : reliabilityLabel(j.reliability);
+  const first = j.legs[0];
+  const live = liveDelay(first.trip, first.trip.stops[first.from].uic, now);
+  const change = direct ? "sans correspondance" : `1 correspondance à ${stationName(j.connections[0].uic)} (${Math.round(j.connections[0].gap)} min)`;
+  const details = el("div", { class: "details", hidden: true }, journeyDetails(j, later, tl, now));
+  const card = el("li", { class: "journey" },
+    el("button", { type: "button", class: "journey-head", "aria-expanded": "false", onclick: (e) => {
+      details.hidden = !details.hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!details.hidden));
+    } },
+      el("div", { class: "times" }, el("strong", {}, `${minText(j.dep)} → ${minText(j.arr)}`), el("span", { class: "muted" }, duration(j.arr - j.dep))),
+      el("div", { class: `pill ${tone}` }, direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`),
+      el("div", { class: "sub muted" }, j.legs.map((l) => trainTag(l.trip)).join(" puis "), ` · ${change}`,
+        live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")),
+    details);
+  return card;
+}
+
+function journeyDetails(j, later, tl, now) {
+  const rows = [];
+  j.legs.forEach((leg, i) => {
+    const a = leg.trip.stops[leg.from];
+    const b = leg.trip.stops[leg.to];
+    rows.push(el("div", { class: "leg" },
+      el("div", { class: "when" }, minText(a.dep >= 0 ? a.dep : a.arr)),
+      el("div", {}, el("strong", {}, trainTag(leg.trip)), ` ${stationName(a.uic)} → ${stationName(b.uic)}`,
+        el("div", { class: "muted small" }, `arrivée prévue ${minText(b.arr >= 0 ? b.arr : b.dep)}`))));
+    const c = j.connections[i];
+    if (!c) return;
+    const why = c.certain ? c.certain
+      : c.source === "live" ? `d'après les retards en direct${c.liveA?.knownDelay >= 1 ? ` (votre train a ${delayText(c.liveA.knownDelay)})` : ""}`
+        : "d'après les correspondances observées ces dernières semaines";
+    rows.push(el("div", { class: `conn ${c.risk >= 0.4 ? "high" : c.risk >= 0.15 ? "mid" : "low"}` },
+      el("strong", {}, `Correspondance à ${stationName(c.uic)} : ${Math.round(c.gap)} min`),
+      el("div", {}, `${riskWords(c.risk)} — ${why}.`)));
+  });
+  if (j.legs.length > 1 && j.reliability < 0.75) {
+    const safer = later.find((o) => o.legs.length === 1 || o.reliability >= 0.9);
+    if (safer) rows.push(el("p", { class: "tip" }, `Plus sûr : le trajet de ${minText(safer.dep)} (arrivée ${minText(safer.arr)}, ${safer.legs.length === 1 ? "direct" : `fiabilité ${Math.round(100 * safer.reliability)} %`}).`));
+  }
+  return rows;
+}
+
+// ---- recent trips --------------------------------------------------------------------------
+
+function recent() {
+  try {
+    return JSON.parse(localStorage.getItem("tc.recent") || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function remember(from, to) {
+  const list = [[from.uic, to.uic], ...recent().filter(([f, t]) => !(f === from.uic && t === to.uic))].slice(0, 4);
+  try {
+    localStorage.setItem("tc.recent", JSON.stringify(list));
+  } catch {
+    /* private mode: no memory, no problem */
+  }
+  renderRecent();
+}
+
+function renderRecent() {
+  const byUic = new Map((state.index ?? []).map((s) => [s.uic, s]));
+  const items = recent().filter(([f, t]) => byUic.has(f) && byUic.has(t));
+  show("recent", items.length ? el("span", { class: "muted small" }, "Récents : ") : "", items.map(([f, t]) =>
+    el("button", { type: "button", class: "chip", onclick: () => { setStation("from", byUic.get(f)); setStation("to", byUic.get(t)); search(); } },
+      `${byUic.get(f).name} → ${byUic.get(t).name}`)));
+}
+
+// ---- live highlights (secondary) -----------------------------------------------------------
+
+async function highlights() {
+  show("live", el("p", { class: "muted" }, "Calcul…"));
+  try {
+    const feed = await loadFeed();
+    const now = nowS();
+    const found = [];
+    for (const [uic] of busiestStations(feed, now, 15)) {
+      for (const a of arrivalsAt(feed, uic, now, 45)) {
+        if (a.cancelled || !a.state.hasKnown || a.plannedArr < now + 300) continue;
+        for (const c of connections(feed, a.train, uic, now, state.spec)?.connections ?? []) if (!c.certain) found.push({ uic, a, c });
+      }
+    }
+    found.sort((x, y) => y.c.risk - x.c.risk);
+    const seen = new Set();
+    const picked = found.filter((h) => h.c.risk >= 0.25 && !seen.has(`${h.uic}${h.a.train}`) && seen.add(`${h.uic}${h.a.train}`)).slice(0, 4);
+    show("live", picked.length ? el("ul", { class: "plain" }, picked.map(({ uic, a, c }) =>
+      el("li", {}, el("strong", {}, stationName(uic)), ` : ${trainTag(a)} ${delayText(a.state.knownDelay)}, correspondance ${trainTag(c)} à ${clock(c.plannedDep)} — `,
+        el("span", { class: c.risk >= 0.4 ? "high" : "mid" }, riskWords(c.risk)))))
+      : el("p", { class: "muted" }, "Rien d'alarmant en ce moment dans les grandes gares."));
+  } catch (e) {
+    show("live", el("p", { class: "warn" }, `Indisponible : ${e.message}.`));
+  }
+}
+
+// ---- init ----------------------------------------------------------------------------------
 
 async function init() {
-  try {
-    const [m, s] = await Promise.all([fetch("model/connection.json"), fetch("geo/stations.json")]);
-    if (!m.ok) throw new Error("modèle pas encore publié");
-    spec = await m.json();
-    names = s.ok ? await s.json() : {};
-    renderModelInfo();
-  } catch (e) {
-    return show("status", `Démo indisponible pour l'instant : ${e.message}.`);
+  stationField("from");
+  stationField("to");
+  $("swap").addEventListener("click", () => {
+    const [f, t] = [state.from, state.to];
+    setStation("from", t);
+    setStation("to", f);
+  });
+  $("near").addEventListener("click", () => {
+    if (!navigator.geolocation || !state.index) return;
+    $("near").disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const s = nearestStation(state.index, p.coords.latitude, p.coords.longitude);
+        if (s) setStation("from", s);
+        $("near").disabled = false;
+        $("to").focus();
+      },
+      () => { $("near").disabled = false; },
+      { timeout: 10000, maximumAge: 600000 },
+    );
+  });
+  for (const b of document.querySelectorAll("[data-when]")) {
+    b.addEventListener("click", () => {
+      state.when = b.dataset.when;
+      for (const x of document.querySelectorAll("[data-when]")) x.setAttribute("aria-pressed", String(x === b));
+      $("time").hidden = state.when === "now";
+    });
   }
-  $("station-form").addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const uic = byName.get($("station").value.trim());
-    if (uic) openStation(uic);
-    else show("arrivals", el("p", { class: "warn" }, "Choisissez une gare dans la liste proposée."));
-  });
-  $("station").addEventListener("change", () => {
-    const uic = byName.get($("station").value.trim());
-    if (uic) openStation(uic);
-  });
-  $("train-form").addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const n = $("train").value.replace(/\D/g, "");
-    if (n) openTrain(n);
-  });
-  await refresh();
+  $("trip-form").addEventListener("submit", search);
+  $("live-open").addEventListener("toggle", (e) => { if (e.target.open) highlights(); });
+  try {
+    const [spec, rates, stations, tt] = await Promise.all([
+      fetch("model/connection.json").then((r) => r.json()),
+      fetch("model/connection_rates.json").then((r) => r.json()),
+      fetch("geo/stations.json").then((r) => r.json()),
+      timetableFor(ymd(nowS())),
+    ]);
+    Object.assign(state, { spec, rates, stations, index: stationIndex(stations, rawTimetableShape(tt)) });
+    renderRecent();
+    show("status", "");
+    $("go").disabled = false;
+    loadFeed().catch(() => show("live-status", "Retards en direct indisponibles pour l'instant."));
+  } catch (e) {
+    show("status", `Démo indisponible pour l'instant : ${e.message}.`);
+  }
+}
+
+/** stationIndex() takes the raw timetable shape; rebuild it from the loaded one. */
+function rawTimetableShape(tl) {
+  const stations = [...tl.byUic.keys()];
+  const at = new Map(stations.map((u, i) => [u, i]));
+  return { stations, trips: tl.trips.map((t) => [t.train, 0, t.stops.flatMap((s) => [at.get(s.uic), s.arr, s.dep])]) };
 }
 
 init();

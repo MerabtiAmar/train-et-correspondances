@@ -4,98 +4,115 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Train &amp; Correspondances</title>
-  <meta name="description" content="Vais-je avoir ma correspondance ? Risque calculé en direct à partir des données ouvertes SNCF.">
+  <meta name="description" content="Trouvez votre trajet en train et voyez le risque de rater chaque correspondance, avec les retards SNCF en temps réel.">
   <style>
-    :root { --bg: #f7f7f5; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
-            --low: #1f8a4c; --mid: #b26b00; --high: #c0392b; --chip: #eef3f0; --sel: #e6f2ec; }
+    :root { --bg: #f6f6f3; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
+            --low: #1f7a45; --mid: #a66300; --high: #c0392b; --soft: #eef3f0; --lowbg: #e5f3ea; --midbg: #fbf0dc; --highbg: #fbe6e3; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #151614; --fg: #ececea; --muted: #a3a39d; --card: #1e1f1c; --accent: #4fc49b; --line: #33342f;
-              --low: #4fc49b; --mid: #f0a43a; --high: #ff7b6b; --chip: #26302b; --sel: #22302a; }
+      :root { --bg: #141513; --fg: #ececea; --muted: #a3a39d; --card: #1d1e1b; --accent: #4fc49b; --line: #33342f;
+              --low: #5fd3a5; --mid: #f0a43a; --high: #ff7b6b; --soft: #252b27; --lowbg: #1d3328; --midbg: #3a2e17; --highbg: #3d221f; }
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
-    h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 8px; }
-    h2 { font-size: 1.05rem; margin: 0 0 10px; color: var(--accent); }
-    p { margin: 0 0 10px; }
-    .lead { color: var(--muted); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; }
-    form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    input { flex: 1 1 200px; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
-    button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--accent); }
-    .primary { padding: 10px 16px; background: var(--accent); color: #fff; }
-    .link { border: none; background: none; color: var(--accent); padding: 0; text-decoration: underline; font-size: .92rem; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
-    .chip { padding: 6px 10px; background: var(--chip); color: var(--fg); border-color: var(--line); font-size: .93rem; }
-    .chip:hover { border-color: var(--accent); }
-    .muted { color: var(--muted); font-size: .9rem; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 16px 40px; }
+    h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 4px; }
+    h2 { font-size: 1rem; margin: 0; }
+    p { margin: 0 0 8px; }
+    .muted { color: var(--muted); } .small { font-size: .85rem; }
     .warn { color: var(--mid); }
-    .list { list-style: none; padding: 0; margin: 8px 0 12px; }
-    .item { display: grid; grid-template-columns: 54px 1fr 150px; gap: 10px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); border-radius: 6px; }
-    #live .item { grid-template-columns: 1fr 150px; }
-    #arrivals .item { grid-template-columns: 54px 1fr; }
-    .clickable { cursor: pointer; }
-    .clickable:hover, .selected { background: var(--sel); }
-    .when { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .risk { font-size: .88rem; font-weight: 600; }
-    .bar { display: block; height: 6px; background: var(--line); border-radius: 3px; margin-bottom: 4px; overflow: hidden; }
-    .bar > span { display: block; height: 100%; background: currentColor; }
-    .low { color: var(--low); } .mid { color: var(--mid); } .high { color: var(--high); }
-    details { margin-top: 6px; } summary { cursor: pointer; color: var(--muted); font-size: .92rem; }
-    @media (max-width: 560px) {
-      .item, #live .item { grid-template-columns: 50px 1fr; }
-      #live .item { grid-template-columns: 1fr; }
-      .item .risk { grid-column: 2; } #live .item .risk { grid-column: 1; }
-    }
-    ul.facts { margin: 0; padding-left: 20px; } ul.facts li { margin: 5px 0; }
-    footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 24px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; }
+    label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+    .field { position: relative; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; align-items: flex-end; }
+    .row .field { flex: 1; margin-bottom: 0; }
+    input { width: 100%; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button { font: inherit; cursor: pointer; color: var(--fg); }
+    .icon { min-width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); font-size: 1.2rem; }
+    .suggest { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none;
+               background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+    .suggest li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+    .suggest li.active, .suggest li:hover { background: var(--soft); }
+    .whenbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+    .whenbar button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
+    .whenbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .whenbar input { width: auto; padding: 7px 10px; font-size: 1rem; }
+    #go { width: 100%; padding: 14px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1.05rem; }
+    #go:disabled { opacity: .5; }
+    .chip { padding: 6px 12px; margin: 6px 6px 0 0; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); font-size: .88rem; }
+    .journeys { list-style: none; padding: 0; margin: 8px 0 0; }
+    .journey { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; background: var(--card); overflow: hidden; }
+    .journey-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; width: 100%; text-align: left; padding: 14px; border: none; background: none; }
+    .times strong { font-size: 1.2rem; margin-right: 8px; font-variant-numeric: tabular-nums; }
+    .pill { align-self: start; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+    .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
+    .sub { grid-column: 1 / -1; font-size: .9rem; }
+    .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+    .leg { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding-top: 12px; }
+    .leg .when { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .conn { margin: 10px 0 0 60px; padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
+    .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
+    .tip { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 4px; font-size: .93rem; }
+    .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
+    details > summary { cursor: pointer; font-weight: 600; }
+    ul.plain { padding-left: 18px; margin: 10px 0 0; } ul.plain li { margin: 6px 0; }
+    footer { color: var(--muted); font-size: .82rem; margin-top: 24px; }
   </style>
 </head>
 <body>
   <main>
     <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
-    <p class="lead">Le risque de rater chaque correspondance, recalculé avec les retards SNCF en temps réel.</p>
-    <p id="status" class="muted">Chargement…</p>
+    <p class="muted">Vos trajets en train, avec le risque de rater chaque correspondance — retards SNCF en direct.</p>
+    <p id="status" class="muted small">Chargement…</p>
 
-    <div class="card">
-      <h2>En direct maintenant</h2>
-      <p class="muted">Les correspondances les plus menacées en ce moment dans les grandes gares. Touchez-en une pour le détail.</p>
-      <div id="live"><p class="muted">Calcul en cours…</p></div>
-    </div>
+    <form id="trip-form" class="card" autocomplete="off">
+      <div class="row">
+        <div class="field">
+          <label for="from">Départ</label>
+          <input id="from" placeholder="Gare de départ" aria-autocomplete="list" aria-controls="from-list">
+          <ul id="from-list" class="suggest" role="listbox" hidden></ul>
+        </div>
+        <button id="near" class="icon" type="button" title="Gare la plus proche de moi" aria-label="Gare la plus proche de moi">📍</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="field">
+          <label for="to">Arrivée</label>
+          <input id="to" placeholder="Gare d'arrivée" aria-autocomplete="list" aria-controls="to-list">
+          <ul id="to-list" class="suggest" role="listbox" hidden></ul>
+        </div>
+        <button id="swap" class="icon" type="button" title="Inverser départ et arrivée" aria-label="Inverser départ et arrivée">⇅</button>
+      </div>
+      <div class="whenbar" role="group" aria-label="Quand">
+        <button type="button" data-when="now" aria-pressed="true">Maintenant</button>
+        <button type="button" data-when="today" aria-pressed="false">Aujourd'hui</button>
+        <button type="button" data-when="tomorrow" aria-pressed="false">Demain</button>
+        <input id="time" type="time" value="08:00" hidden aria-label="Heure de départ">
+      </div>
+      <button id="go" type="submit" disabled>Voir les trajets</button>
+      <div id="recent"></div>
+    </form>
 
-    <div class="card">
-      <h2>Je change de train à…</h2>
-      <form id="station-form">
-        <input id="station" list="stations" autocomplete="off" placeholder="Nom de la gare (ex. Lyon Part Dieu)" aria-label="Gare de correspondance">
-        <datalist id="stations"></datalist>
-        <button class="primary" type="submit">Voir les trains</button>
-      </form>
-      <div id="quick" class="chips"></div>
-      <details>
-        <summary>Je connais le numéro de mon train</summary>
-        <form id="train-form" style="margin-top:8px">
-          <input id="train" inputmode="numeric" autocomplete="off" placeholder="Numéro du train" aria-label="Numéro du train">
-          <button class="primary" type="submit">Chercher</button>
-        </form>
-      </details>
-      <div id="arrivals"></div>
-      <div id="result"></div>
-    </div>
+    <section id="results" aria-live="polite"></section>
+    <p id="live-status" class="muted small"></p>
 
-    <div class="card">
-      <h2>Ce que montrent les données</h2>
-      <ul class="facts">
-        <li>Sur 1,2 million de correspondances observées en novembre 2026, <strong>11 %</strong> auraient été manquées.</li>
-        <li>Avec 5 à 9 minutes de marge en arrivant d'un TGV, <strong>1 sur 4</strong> est manquée.</li>
-        <li>Au-delà de 10 minutes de marge, la plupart des échecs viennent d'une suppression de train.</li>
+    <details id="live-open" class="card">
+      <summary>Que se passe-t-il en ce moment dans les grandes gares&nbsp;?</summary>
+      <div id="live"></div>
+    </details>
+
+    <details class="card">
+      <summary>Comment c'est calculé</summary>
+      <ul class="plain">
+        <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
+        <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct.</li>
+        <li>Plus tôt, on indique la part de correspondances ratées observée pour la même marge et le même type de train (11 % en moyenne ; au-delà de 10 minutes de marge, surtout à cause de suppressions).</li>
+        <li>On compte 3 minutes pour changer de quai.</li>
       </ul>
-      <p id="model-info" class="muted" style="margin-top:10px"></p>
-    </div>
+    </details>
 
     <footer>
-      <p>Données SNCF Voyageurs, licence ODbL. Archive dérivée publiée sous la même licence.
-        Estimation indicative, sans garantie : vérifiez toujours les informations officielles avant de voyager.</p>
-      <p>Projet indépendant, non affilié à la SNCF.</p>
+      <p>Données SNCF Voyageurs, licence ODbL. Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager.
+        Projet indépendant, non affilié à la SNCF.</p>
     </footer>
   </main>
   <script type="module" src="app/ui.mjs"></script>

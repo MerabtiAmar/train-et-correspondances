@@ -51,3 +51,4 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 "src/tc/learn/connections_sameday.py" = ["E501"]  # report tables
 "src/tc/learn/demo_model.py" = ["E501"]  # report lines
 "tests/test_demo_model.py" = ["E501"]  # compact feed fixtures
+"tests/test_site_plan.py" = ["E501"]  # inline JS snippets

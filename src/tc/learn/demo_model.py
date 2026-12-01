@@ -6,7 +6,7 @@ Only features a browser can compute from the live GTFS-RT feed are used (see sit
 which mirrors them). Each training pair gets a random question time 1-60 min before train A's
 planned arrival. Exports:
 - <out>/model/connection.json: trees, isotonic calibration, held-out metrics;
-- <out>/geo/stations.json: UIC code -> station name.
+- <out>/geo/*, <out>/model/connection_rates.json: see tc.learn.site_data.
 Metrics come from a model trained without the last TEST_DAYS days and scored on them; the
 exported model is then retrained on every day.
 """
@@ -16,8 +16,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import lightgbm as lgb
 import numpy as np
@@ -29,6 +30,7 @@ from tc.learn.connections_sameday import pair_state
 from tc.learn.evaluate import CALIBRATION_GROUPS, day_groups, fit_isotonic
 from tc.learn.metrics import auc, brier, ece
 from tc.learn.sameday import passed_stops
+from tc.learn.site_data import write_all
 from tc.learn.table import booking_horizon, build_table
 
 FEATURES = [
@@ -42,6 +44,7 @@ PARAMS = {
 }  # fmt: skip
 ROUNDS = 150
 TEST_DAYS = 4
+PARIS = ZoneInfo("Europe/Paris")
 MAX_DAYS = 28
 MAX_CAL_POINTS = 400
 
@@ -55,8 +58,8 @@ def download(dest: Path, repo: str, days: int = MAX_DAYS) -> None:
     latest = statics[-1]
     snapshot_download(
         repo, repo_type="dataset", local_dir=dest,
-        allow_patterns=[*reduced[-days:], f"static/{latest}/stops.parquet",
-                        f"static/{latest}/stop_times.parquet"],
+        allow_patterns=[*reduced[-days:], *(f"static/{latest}/{t}.parquet" for t in
+                        ("stops", "stop_times", "trips", "calendar_dates"))],
     )  # fmt: skip
 
 
@@ -120,16 +123,6 @@ def predict_exported(spec: dict, x: list[float]) -> tuple[float, float]:
     raw = sum(tree_value(t, x) for t in spec["trees"])
     p = 1.0 / (1.0 + math.exp(-raw))
     return p, float(np.interp(p, spec["calibration"]["x"], spec["calibration"]["y"]))
-
-
-def stations(root: Path) -> dict[str, str]:
-    files = sorted(root.glob("static/date=*/stops.parquet"))
-    if not files:
-        return {}
-    stops = pl.read_parquet(files[-1], columns=["stop_id", "stop_name"])
-    uic = stops.with_columns(pl.col("stop_id").str.extract(r"(\d{8})$", 1).alias("uic"))
-    uic = uic.filter(pl.col("uic").is_not_null()).unique("uic", keep="first").sort("uic")
-    return dict(zip(uic["uic"].to_list(), uic["stop_name"].to_list(), strict=True))
 
 
 def lead_bucket(lead: np.ndarray) -> np.ndarray:
@@ -200,9 +193,9 @@ def main() -> int:
     (args.out / "model" / "connection.json").write_text(
         json.dumps(spec, separators=(",", ":")), encoding="utf-8"
     )
-    (args.out / "geo" / "stations.json").write_text(
-        json.dumps(stations(args.data), ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
+    today = datetime.now(PARIS).date()
+    sizes = write_all(args.data, args.out, [today, today + timedelta(days=1)], all_pairs)
+    print("site data:", {k: f"{v // 1024} KB" for k, v in sizes.items()})
     size = (args.out / "model" / "connection.json").stat().st_size
     print(
         f"exported {len(spec['trees'])} trees ({size // 1024} KB), {data.height} pairs, days {days[0]} -> {days[-1]}"
