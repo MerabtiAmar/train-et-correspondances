@@ -41,7 +41,7 @@
     #go:disabled { opacity: .5; }
     .chip { padding: 6px 12px; margin: 6px 6px 0 0; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); font-size: .88rem; }
     .journeys { list-style: none; padding: 0; margin: 8px 0 0; }
-    .journey { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; background: var(--card); overflow: hidden; }
+    .journey { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; background: var(--card); }
     .journey-head { display: grid; gap: 4px 12px; align-items: center; width: 100%; text-align: left; padding: 14px; border: none; background: none;
                     grid-template-columns: 1fr auto; grid-template-areas: "times rel" "dur dur" "trains trains"; }
     .c-times { grid-area: times; } .c-dur { grid-area: dur; font-size: .9rem; } .c-trains { grid-area: trains; } .c-rel { grid-area: rel; text-align: right; }
@@ -74,6 +74,14 @@
     @media (max-width: 719px) {
       dialog#help { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: 80vh; }
     }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+    .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
+    .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+    .leg { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding-top: 12px; }
+    .leg .when { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .conn { margin: 10px 0 0 60px; padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
+    .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
+    .tip { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 4px; font-size: .93rem; }
     .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
     details > summary { cursor: pointer; font-weight: 600; }
     ul.plain { padding-left: 18px; margin: 10px 0 0; } ul.plain li { margin: 6px 0; }

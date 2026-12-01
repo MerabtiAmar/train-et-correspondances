@@ -22,7 +22,8 @@ function el(tag, attrs = {}, ...children) {
   for (const c of children.flat()) if (c != null && c !== false) node.append(c instanceof Node ? c : String(c));
   return node;
 }
-const show = (id, ...nodes) => $(id).replaceChildren(...nodes);
+// Accepts nodes, strings and (nested) arrays of them; empty values are skipped.
+const show = (id, ...nodes) => $(id).replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
 const stationName = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
 const delayText = (d) => (d == null ? "" : d >= 1 ? `+${Math.round(d)} min` : "à l'heure");
 

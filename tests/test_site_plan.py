@@ -105,3 +105,19 @@ const out = { risk: a.connections[0].risk, source: a.connections[0].source, rel:
         "impossible",
     ]
     assert out["label"] == ["Assez fiable", "mid"]
+
+
+def test_every_class_used_by_the_page_script_is_styled():
+    """Guards against losing CSS rules when editing index.html (it happened once)."""
+    import re
+
+    ui = (ROOT / "site" / "app" / "ui.mjs").read_text(encoding="utf-8")
+    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    css = html[html.index("<style>") : html.index("</style>")]
+    used = set()
+    for attr in re.findall(r'class: "([^"$]+)"', ui):
+        used.update(attr.split())
+    for attr in re.findall(r"class: `([^`]+)`", ui):  # dynamic: keep the literal words
+        used.update(w for w in re.sub(r"\$\{[^}]*\}", " ", attr).split())
+    missing = sorted(c for c in used if not re.search(rf"\.{re.escape(c)}\b", css))
+    assert not missing, f"classes without CSS rule: {missing}"
