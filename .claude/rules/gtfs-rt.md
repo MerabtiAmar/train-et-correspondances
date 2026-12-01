@@ -21,6 +21,13 @@ paths:
 - One snapshot weighs about 1 MB: reduce at source, never store every snapshot.
 - The feed has been empty for days at a time (2025 incidents). An empty or stale feed is a normal state: log it, count it, keep polling.
 
+## Verified on 15 days of collected data (2026-11-16 to 11-30, audit of 2026-12-01)
+- The Trip Updates feed lists **every running train, not only disrupted ones**: 80 % of stop rows have a delay of exactly 0 s, and 98 % of trains scheduled in the static GTFS on a weekday appear (TGV INOUI, OUIGO, Intercités, Lyria, ICE: 100 %; TER trains 99.5 %; TER buses 52-92 %; on-demand buses and tram-trains partial).
+- Stops stay in the feed after the train has passed them (82 % last seen > 10 min after the predicted passage): the last kept value is the realised delay. Only 0.3 % of stops disappear > 30 min before passage.
+- ~300-500 trains/day are CANCELED on weekdays; ~3 600 SKIPPED stops/day. About 15 % of feed trip_ids are absent from the static GTFS (E003); their planned time is `arrival_time - arrival_delay`.
+- Alerts: cause is OTHER_CAUSE in 89 % and effect is always UNKNOWN_EFFECT: useless. The French header text is always present and every alert names a trip: use the text (NLP).
+- Some stop_ids are `StopArea:OCE<UIC>` instead of `StopPoint:...`; the train category is the text between `StopPoint:OCE` and `-<UIC>` (e.g. `TGV INOUI`, `Train TER`, `Car TER`, `INTERCITES`, `OUIGO`).
+
 ## Known data defects (national validator)
 - trip_ids missing from the static GTFS (E003). Real ids look like `OCESN877703F4849586:2025-07-10T23:16:05Z`: they embed a timestamp, and apparently the commercial train number after `OCESN`. Verify on real data before relying on that.
 - stop_ids missing from stops.txt (E011). Stop ids look like `StopPoint:OCETGV INOUI-87391003`: the last 8 digits are the UIC station code. Use the UIC code as the stable station key.

@@ -45,6 +45,20 @@ final delay at a stop is the last estimate seen before it passed: exactly what i
 
 Null delays/times are normal (a stop with only an arrival, or with no estimate).
 
+### What the data supports (audit of 15 days, 2026-12-01)
+
+- **Labels**: the delay is filled on 100 % of rows, and 99.4 % of stops are observed up to or after the
+  train's passage, so `arrival_delay` / `departure_delay` are realised delays, not stale forecasts.
+- **Completeness**: every running train is listed, on time included (80 % of rows at 0 s). Versus the
+  static schedule: TGV, OUIGO, Intercités, Lyria, ICE 100 %; TER trains 99.5 %; TER buses partial.
+- **Cancellations**: `trip_schedule_relationship = CANCELED` (300-500 trains per weekday) and
+  `stop_schedule_relationship = SKIPPED`.
+- **Volume**: ~96-102 k rows and ~11.5-12.5 k trains per weekday, ~52-61 k rows and ~6-7 k trains on
+  weekend days; ~17 MB uploaded per day (raw samples included).
+- **Limits**: only the final state of each stop is kept (the evolution of forecasts during the day is
+  only in the hourly raw samples); ~15 % of trip_ids are missing from the static GTFS (planned time =
+  `arrival_time - arrival_delay`).
+
 ## `alerts` — Service Alerts (one row per alert id, latest version)
 
 Key: **`alert_id`**. Columns: `feed_ts`, `alert_id`, `cause`, `effect`,
@@ -52,6 +66,9 @@ Key: **`alert_id`**. Columns: `feed_ts`, `alert_id`, `cause`, `effect`,
 `informed_entities` (list of `{trip_id, route_id, stop_id}`), `header_text`, `description_text`
 (French translation, else the first available, else null), plus `first_seen_ts`, `last_seen_ts`,
 `n_updates`. Alerts identify trains by the commercial train number (SNCF documentation).
+In practice (audit 2026-12-01, ~1 500 alerts/day): `cause` is OTHER_CAUSE in 89 % of rows and
+`effect` is always UNKNOWN_EFFECT, so they carry no information; `header_text` is always present and
+every alert names a trip, so the text is the useful field (works, strikes, incidents via NLP).
 
 ## Defect flags (`defect_flags`, counted per day in `coverage.json`)
 
