@@ -98,9 +98,13 @@
     .tl-change .tl-rail::before { width: 0; margin-left: -1px; background: none; border-left: 3px dotted var(--muted); }
     .tl-change .conn { margin: 6px 0; }
     .conn { padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
+    .c-loss { display: block; margin-top: 4px; font-size: .78rem; color: var(--muted); }
+    .sum { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .9rem; }
+    .sum div + div { margin-top: 2px; }
     .planb { margin-top: 6px; padding-top: 6px; border-top: 1px dashed currentColor; color: var(--fg); }
     .conn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 10px; flex-wrap: wrap; }
     .conn-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .conn-tags > span:empty { display: none; } /* badge slot without badge: no gap */
     .conn .pill { background: var(--card); border: 1px solid currentColor; }
     .badge { padding: 3px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--high); color: var(--card); white-space: nowrap; }
     .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
@@ -170,7 +174,7 @@
         <dt>Départ → Arrivée</dt><dd>Heures prévues de départ de votre gare et d'arrivée finale (heure de Paris).</dd>
         <dt>Durée</dt><dd>Temps total du trajet, correspondances comprises.</dd>
         <dt>Trains et correspondances</dt><dd>Les trains à prendre dans l'ordre, les gares où changer et le temps prévu pour chaque changement. « J+1 » : le lendemain. « En direct +5 min » : retard actuel du premier train.</dd>
-        <dt>Fiabilité</dt><dd>Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés. Avec plusieurs correspondances, les chances se multiplient : 90 % × 90 % ≈ 81 %. Le détail du trajet donne la chance de chaque correspondance, signale la plus risquée et indique le train suivant si vous la ratez, avec le retard à l'arrivée.
+        <dt>Fiabilité</dt><dd>Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés. Avec plusieurs correspondances, les chances se multiplient : 90 % × 90 % ≈ 81 %. Sous la pastille, « ≈ +24 min en moyenne » : le temps que les correspondances ratées vous font perdre en moyenne (chance de rater chacune × retard jusqu'au train suivant). Le détail du trajet donne la chance de chaque correspondance, le train suivant si vous la ratez, et signale la plus pénalisante.
           <span class="low">Fiable</span> : 90 % et plus · <span class="mid">Assez fiable</span> : 75 à 90 % · <span class="high">Risqué</span> : moins de 75 %.
           Dans l'heure qui précède la correspondance, le calcul utilise les retards en direct de vos trains ; plus tôt, la part des correspondances semblables réussies ces dernières semaines.</dd>
         <dt>Direct</dt><dd>Pas de correspondance, donc rien à rater. Cela ne dit pas si le train sera à l'heure.</dd>

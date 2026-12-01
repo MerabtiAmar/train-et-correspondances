@@ -10,10 +10,10 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
   (any number of changes, short walks, Ile-de-France crossings by metro/RER/tram hour by hour from
   the IDFM GTFS, Licence Mobilités; start/end at any IDF station; ADR 0008-0010), next day in the
   evening; reliability: live model within 60 min (core.mjs == Python), else observed miss rate;
-  'si vous la ratez': earliest way on from each connection station (computed on opening).
+  'si vous la ratez' per connection + time lost on average (risk x delay with plan B), background.
   Live model held-out: +58/+42/+26 % Brier vs margin rule (1-15/16-30/31-60 min), ECE <= 2 pt.
 - nightly GitHub Actions `nightly-model`: tests, retrain (last 28 days from HF), export model,
-  today/tomorrow timetables, stations, miss rates, IDF crossings; push -> Cloudflare redeploys.
+  timetables for 3 days, stations, miss rates, IDF crossings; push -> Cloudflare redeploys.
 `uv run pytest -q`: all green (JS planner and parity tests via node); ruff clean.
 
 ## Next

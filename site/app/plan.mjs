@@ -355,6 +355,20 @@ export function missedPlan(tl, journey, i, to) {
   return options.reduce((b, o) => (o.arr < b.arr || (o.arr === b.arr && o.legs.length < b.legs.length) ? o : b));
 }
 
+/** Minutes lost on average through missed connections of an assessed journey: for each one, the
+ *  chance to miss it (the earlier ones made) x the delay at arrival with its plan B (missedPlan),
+ *  4 h when there is none (then `atLeast`). */
+export function expectedLoss(journey, plans) {
+  let made = 1;
+  const parts = journey.connections.map((c, i) => {
+    const lost = plans[i] ? Math.max(plans[i].arr - journey.arr, 0) : 240;
+    const part = made * c.risk * lost;
+    made *= 1 - c.risk;
+    return part;
+  });
+  return { total: parts.reduce((a, b) => a + b, 0), parts, atLeast: plans.some((p) => !p) };
+}
+
 // ---- risk ----------------------------------------------------------------------------------
 
 /** Booking-time miss rate for a planned gap after a given arriving category (observed rates). */

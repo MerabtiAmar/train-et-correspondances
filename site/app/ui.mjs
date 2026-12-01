@@ -1,5 +1,5 @@
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
-import { accessLinks, assess, combineTimetables, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
+import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
 const $ = (id) => document.getElementById(id);
@@ -145,6 +145,7 @@ async function search(ev) {
     return show("results", el("p", { class: "muted" }, "Les deux gares sont desservies seulement par le métro, le RER, le Transilien ou le tram : ce site calcule les trajets en train SNCF. Pour ce trajet, consultez Île-de-France Mobilités."));
   }
   remember(state.from, state.to);
+  queue.length = 0; // plan B searches of the previous results are no longer needed
   show("results", el("p", { class: "muted" }, "Recherche des trajets…"));
   try {
     const { day, afterMin, now } = requestedStart();
@@ -208,6 +209,63 @@ function modeTitle(mode) {
   return m.charAt(0).toUpperCase() + m.slice(1);
 }
 
+// ---- if a connection is missed: plan B searches in the background ------------------------
+
+const missed = new WeakMap(); // journey legs -> { plans, done, waiting }: kept across re-renders
+const queue = []; // one plan B search per task, between frames so the page stays responsive
+let pumping = false;
+
+function pump() {
+  if (pumping) return;
+  pumping = true;
+  const step = () => {
+    const task = queue.shift();
+    if (!task) {
+      pumping = false;
+      return;
+    }
+    task();
+    setTimeout(step, 0);
+  };
+  setTimeout(step, 0);
+}
+
+/** Calls `done(plans)` with the plan B of each connection of `j` (searched once, in order). */
+function withMissed(j, tl, done) {
+  let m = missed.get(j.legs);
+  if (!m) {
+    m = { plans: [], done: false, waiting: [] };
+    missed.set(j.legs, m);
+    const last = j.legs[j.legs.length - 1];
+    const to = j.endWalk?.to ?? last.trip.stops[last.to].uic;
+    j.connections.forEach((_, i) => queue.push(() => {
+      m.plans[i] = missedPlan(tl, j, i, to);
+      if (i === j.connections.length - 1) {
+        m.done = true;
+        m.waiting.splice(0).forEach((f) => f(m.plans));
+      }
+    }));
+    pump();
+  }
+  if (m.done) done(m.plans);
+  else m.waiting.push(done);
+}
+
+const lossText = (minutes, atLeast) => (minutes < 1 ? "moins d'1 min" : `${atLeast ? "au moins " : ""}${duration(Math.round(minutes))}`);
+
+/** "≈ +24 min en moyenne" under the reliability pill, filled once the plan B searches are done. */
+function lossLine(j, tl) {
+  if (!j.connections.length) return "";
+  const line = el("span", { class: "c-loss" });
+  withMissed(j, tl, (plans) => {
+    const { total, atLeast } = expectedLoss(j, plans);
+    line.textContent = total < 1 ? "< 1 min en moyenne" : `${atLeast ? "≥" : "≈"} +${duration(Math.round(total))} en moyenne`;
+    line.dataset.tip = "Temps perdu en moyenne à cause des correspondances ratées : pour chacune, la chance de la rater × le retard jusqu'au train suivant. Les retards des trains eux-mêmes ne sont pas comptés."
+      + (atLeast ? " Une correspondance n'a pas de train de secours dans les 4 heures." : "");
+  });
+  return line;
+}
+
 function journeyCard(j, later, tl, now) {
   const across = j.crossing; // no train: metro / RER / on foot only
   const direct = j.legs.length === 1;
@@ -247,15 +305,13 @@ function journeyCard(j, later, tl, now) {
           : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
             : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
             : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
-      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))));
+      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`), lossLine(j, tl))));
   return card;
 }
 
-/** "Si vous la ratez : prochain départ à 10:42 (TER 17613), arrivée à 12:39, soit 1 h 00 plus
- *  tard." Searched after the details are shown, one connection at a time. */
-function missedText(j, i, tl) {
-  const last = j.legs[j.legs.length - 1];
-  const b = missedPlan(tl, j, i, j.endWalk?.to ?? last.trip.stops[last.to].uic);
+/** "prochain départ à 10:42 (TER 17613), arrivée à 12:39, soit 1 h 00 plus tard." from the
+ *  plan B `b` of one connection of `j` (null: nothing within the search window). */
+function missedText(j, b) {
   if (!b) return "aucun autre trajet dans les 4 heures suivantes.";
   const first = b.legs[0];
   const leave = first ? first.trip.stops[first.from] : null;
@@ -280,9 +336,7 @@ function steps(j) {
   return parts.join(", ") + ".";
 }
 
-function planB(j, i, tl) {
-  const text = el("span", {}, "recherche du train suivant…");
-  setTimeout(() => text.replaceChildren(missedText(j, i, tl)), 0); // after the details are painted
+function planB(text) {
   return el("div", { class: "planb" }, el("strong", {}, "Si vous la ratez : "), text);
 }
 
@@ -303,9 +357,8 @@ function journeyDetails(j, later, tl, now) {
   const rows = [];
   if (j.crossing) rows.push(stop("dep", j.dep, j.crossing.from, "départ"), walkRow(j.crossing), stop("arr", j.arr, j.crossing.to, "arrivée"));
   if (j.startWalk) rows.push(stop("dep", j.dep, j.startWalk.from, "départ"), walkRow(j.startWalk));
-  // with several connections, flag the riskiest one when it clearly stands out
-  const risks = j.connections.map((c) => c.risk).sort((x, y) => y - x);
-  const riskiest = risks.length > 1 && risks[0] - risks[1] >= 0.02 ? risks[0] : null;
+  const planTexts = []; // filled when the plan B searches are done
+  const badges = [];
   j.legs.forEach((leg, i) => {
     const a = leg.trip.stops[leg.from];
     const b = leg.trip.stops[leg.to];
@@ -334,19 +387,39 @@ function journeyDetails(j, later, tl, now) {
             ? `Changement de gare ${c.walk.mode}, environ ${c.walk.min} min (arrivée vers ${minText(arr(b) + c.walk.min)}), puis ${Math.round(c.gap)} min de marge`
             : `Correspondance : ${Math.round(c.gap)} min pour changer de train`),
           el("span", { class: "conn-tags" },
-            c.risk === riskiest ? el("span", { class: "badge" }, "la plus risquée") : "",
+            badges[i] = el("span", {}),
             el("span", { class: `pill ${reliabilityLabel(1 - c.risk)[1]}` }, `${reliabilityLabel(1 - c.risk)[0]} · ${chance(c)} %`))),
         el("div", {}, `${riskWords(c.risk)} — ${why}.`),
-        planB(j, i, tl))));
+        planB(planTexts[i] = el("span", {}, "recherche du train suivant…")))));
   });
   if (j.endWalk) rows.push(walkRow(j.endWalk), stop("arr", j.arr, j.endWalk.to, "arrivée"));
   const out = [el("div", { class: "tl" }, rows)];
   if (j.crossing || j.startWalk || j.endWalk) {
     out.push(el("p", { class: "muted small" }, "Temps en métro, RER ou à pied : estimation d'après les horaires prévus d'Île-de-France Mobilités, marche dans les gares et attente comprises (pire cas de l'heure)."));
   }
-  if (j.connections.length > 1) {
-    out.push(el("p", { class: "muted small" },
-      `Fiabilité du trajet : ${j.connections.map((c) => `${chance(c)} %`).join(" × ")} ≈ ${Math.round(100 * j.reliability)} % (on multiplie les chances de chaque correspondance).`));
+  if (j.connections.length) {
+    const loss = el("div", {}, "Temps perdu en moyenne : calcul…");
+    out.push(el("div", { class: "sum" },
+      j.connections.length > 1 ? el("div", {}, `Fiabilité du trajet : ${j.connections.map((c) => `${chance(c)} %`).join(" × ")} ≈ ${Math.round(100 * j.reliability)} % (on multiplie les chances de chaque correspondance).`) : "",
+      loss));
+    out.push(el("p", { class: "muted small" }, "Billet : avec un ",
+      el("a", { href: "https://www.sncf-voyageurs.com/fr/contactez-nous/en-cas-de-retard/billet-direct/", target: "_blank", rel: "noopener" }, "billet unique pour tout le trajet"),
+      ", la SNCF vous replace sans frais dans le train suivant si un aléa vous fait rater une correspondance ; avec des billets séparés, ce n'est pas garanti."));
+    withMissed(j, tl, (plans) => {
+      plans.forEach((b, i) => planTexts[i].replaceChildren(missedText(j, b)));
+      const { total, parts, atLeast } = expectedLoss(j, plans);
+      const order = parts.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]);
+      const [top, second] = order;
+      // the connection that costs the most time on average, when it clearly stands out
+      if (second && top[0] >= 1 && top[0] >= 1.5 * second[0]) {
+        badges[top[1]].replaceChildren(el("span", { class: "badge", "data-tip": `Celle qui vous fera perdre le plus de temps en moyenne (≈ ${lossText(top[0])}) : la chance de la rater × le retard si vous la ratez.` }, "la plus pénalisante"));
+      }
+      const c0 = j.connections[0];
+      const why = parts.length === 1
+        ? plans[0] ? ` (${Math.round(100 * c0.risk)} % de risque × ${duration(Math.max(plans[0].arr - j.arr, 0))} si vous la ratez)` : " (pas de train de secours dans les 4 heures)"
+        : top[0] >= 0.6 * total && total >= 1 ? `, surtout à ${stationName(j.connections[top[1]].uic)} (≈ ${lossText(top[0])})` : "";
+      loss.textContent = `Temps perdu en moyenne : ${total < 1 ? "moins d'1 min" : `${atLeast ? "au moins " : "≈ "}${duration(Math.round(total))}`}${why}.`;
+    });
   }
   if (j.legs.length > 1 && j.reliability < 0.75) {
     const safer = later.find((o) => o.legs.length <= 1 || o.reliability >= 0.9);

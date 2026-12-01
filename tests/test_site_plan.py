@@ -435,6 +435,22 @@ const out = { next: go(input.tt), none: go(input.alone) };""",
 
 
 @needs_node
+def test_expected_time_lost_weights_each_miss_by_its_consequence(tmp_path):
+    # the owner's example: Lyon 13 % to miss, then +2 h 57; Narbonne 27 %, then only +4 min
+    out = node(
+        """const j = { arr: 953, connections: [{ risk: 0.13 }, { risk: 0.27 }] };
+const r = (x) => Math.round(x * 100) / 100;
+const a = plan.expectedLoss(j, [{ arr: 953 + 177 }, { arr: 953 + 4 }]);
+const b = plan.expectedLoss(j, [{ arr: 953 + 177 }, null]);
+const out = { total: r(a.total), parts: a.parts.map(r), atLeast: a.atLeast, noPlanB: [r(b.parts[1]), b.atLeast] };""",
+        tmp_path,
+    )
+    assert out["parts"] == [23.01, 0.94]  # Lyon costs 23 min on average, Narbonne < 1 min
+    assert out["total"] == 23.95 and out["atLeast"] is False
+    assert out["noPlanB"] == [56.38, True]  # 0.87 x 0.27 x 240 min: nothing within 4 h
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");

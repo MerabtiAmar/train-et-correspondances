@@ -194,7 +194,9 @@ def main() -> int:
         json.dumps(spec, separators=(",", ":")), encoding="utf-8"
     )
     today = datetime.now(PARIS).date()
-    sizes = write_all(args.data, args.out, [today, today + timedelta(days=1)], all_pairs)
+    # three days: between midnight and the next nightly run, 'tomorrow' is already published
+    days = [today + timedelta(days=k) for k in range(3)]
+    sizes = write_all(args.data, args.out, days, all_pairs)
     print("site data:", {k: f"{v // 1024} KB" for k, v in sizes.items()})
     size = (args.out / "model" / "connection.json").stat().st_size
     print(
