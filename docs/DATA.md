@@ -117,6 +117,13 @@ stations of Île-de-France through metro, RER, Transilien and tram, per hour of 
 to index, mode, [24 x minutes or null]], ...]}`. A value is the worst case over departures every
 10 min in that hour (walk to a platform within 400 m: 5 min + 15 min/km, wait, ride, changes
 with IDFM `transfers.txt` times or 2 min, walk out); null when not possible within 90 min.
+`site/geo/idf-stations.json`: the 918 stations of the network that are not an SNCF station (no
+SNCF station within 500 m), for the search: `{"areas": [[id, name, lat, lon, lines, calls a day],
+...]}`. `site/geo/idf-access-YYYYMMDD.json`: their times to and from the 15 main SNCF stations of
+Île-de-France (>= 40 SNCF trains a day), both ways: `{"areas": [id, ...], "hubs": [uic, ...],
+"modes": [...], "to": [[area, hub, mode, hours], ...], "from": [[hub, area, mode, hours], ...]}`,
+hours = 24 characters, code - 35 = minutes, `!` = not offered (3 min between street and platform;
+station -> hub times come from a reverse scan on arrivals every 5 min).
 Source: IDFM GTFS (Licence Mobilités, not ODbL): the files keep that licence and attribution.
 
 ## State files (`data/.state/`, never uploaded)

@@ -1,5 +1,5 @@
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
-import { assess, combineTimetables, liveRun, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers } from "./plan.mjs";
+import { accessLinks, assess, combineTimetables, liveRun, loadTimetable, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
 const $ = (id) => document.getElementById(id);
@@ -10,7 +10,7 @@ const clock = (epoch) => hhmmFmt.format(new Date(epoch * 1000));
 const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}${m >= 1440 ? " (J+1)" : ""}`;
 const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 
-const state = { spec: null, rates: null, stations: {}, tables: {}, index: null, feed: null, feedAt: 0, from: null, to: null, when: "now", journeys: [] };
+const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, from: null, to: null, when: "now", journeys: [] };
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -24,7 +24,7 @@ function el(tag, attrs = {}, ...children) {
 }
 // Accepts nodes, strings and (nested) arrays of them; empty values are skipped.
 const show = (id, ...nodes) => $(id).replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
-const stationName = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
+const stationName = (uic) => state.stations[uic]?.[0] ?? state.areas[uic]?.[1] ?? `Gare ${uic}`;
 const chance = (c) => Math.round(100 * (1 - c.risk)); // % chance to make one connection
 const delayText = (d) => (d == null ? "" : d >= 1 ? `+${Math.round(d)} min` : "à l'heure");
 
@@ -45,6 +45,16 @@ async function timetableFor(day) {
     state.tables[day] = loadTimetable(await res.json(), stationTransfers(stations, idf));
   }
   return state.tables[day];
+}
+
+/** Times between Île-de-France stations without SNCF train and the main SNCF stations (lazy:
+ *  only needed when one of them is searched). */
+async function accessFor(day) {
+  if (!(day in state.access)) {
+    const res = await fetch(`geo/idf-access-${day}.json`);
+    state.access[day] = res.ok ? await res.json() : null;
+  }
+  return state.access[day];
 }
 
 /** The day's timetable, plus the next day's for evening searches (journeys past midnight). */
@@ -86,7 +96,7 @@ function stationField(key) {
   const render = () => {
     list.replaceChildren(...options.map((s, i) =>
       el("li", { role: "option", class: i === active ? "active" : "", "aria-selected": i === active, onmousedown: (e) => { e.preventDefault(); pick(s); } },
-        el("span", {}, s.name), el("span", { class: "muted small" }, `${s.weight} trains/jour`))));
+        el("span", {}, s.name), el("span", { class: "muted small" }, s.idf ? s.lines : `${s.weight} trains/jour`))));
     list.hidden = !options.length;
   };
   input.addEventListener("input", () => {
@@ -131,13 +141,21 @@ async function search(ev) {
   ev?.preventDefault();
   if (!state.from || !state.to) return show("results", el("p", { class: "warn" }, "Choisissez une gare de départ et une gare d'arrivée dans les suggestions."));
   if (state.from.uic === state.to.uic) return show("results", el("p", { class: "warn" }, "Départ et arrivée sont la même gare."));
+  if (state.from.idf && state.to.idf) {
+    return show("results", el("p", { class: "muted" }, "Les deux gares sont desservies seulement par le métro, le RER, le Transilien ou le tram : ce site calcule les trajets en train SNCF. Pour ce trajet, consultez Île-de-France Mobilités."));
+  }
   remember(state.from, state.to);
   show("results", el("p", { class: "muted" }, "Recherche des trajets…"));
   try {
     const { day, afterMin, now } = requestedStart();
     const base = await timetableFor(day);
     const after = afterMin ?? Math.floor((now - base.midnight) / 60) - 2;
-    const tl = await timetableFrom(day, after);
+    let tl = await timetableFrom(day, after);
+    if (state.from.idf || state.to.idf) {
+      const access = await accessFor(day);
+      if (!access) throw new Error("temps de trajet en Île-de-France pas encore publiés pour ce jour");
+      tl = withLinks(tl, accessLinks(access, [state.from.uic, state.to.uic]));
+    }
     const journeys = plan(tl, state.from.uic, state.to.uic, after, 6);
     state.journeys = { tl, list: journeys };
     renderJourneys();
@@ -403,13 +421,17 @@ async function init() {
   $("trip-form").addEventListener("submit", search);
   $("live-open").addEventListener("toggle", (e) => { if (e.target.open) highlights(); });
   try {
-    const [spec, rates, stations, tt] = await Promise.all([
+    const [spec, rates, stations, tt, idf] = await Promise.all([
       fetch("model/connection.json").then((r) => r.json()),
       fetch("model/connection_rates.json").then((r) => r.json()),
       stationsData(),
       timetableFor(ymd(nowS())),
+      // stations reached only by metro / RER / tram (optional)
+      fetch("geo/idf-stations.json").then((r) => (r.ok ? r.json() : null), () => null),
     ]);
-    Object.assign(state, { spec, rates, stations, index: stationIndex(stations, rawTimetableShape(tt)) });
+    const areas = idf?.areas ?? [];
+    state.areas = Object.fromEntries(areas.map((a) => [a[0], a]));
+    Object.assign(state, { spec, rates, stations, index: stationIndex(stations, rawTimetableShape(tt), areas) });
     renderRecent();
     show("status", "");
     $("go").disabled = false;

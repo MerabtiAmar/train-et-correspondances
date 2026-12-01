@@ -352,6 +352,55 @@ const out = { across: plan.plan(tl, ids.nord, ids.mont, 480).map(fmt),
 
 
 @needs_node
+def test_journeys_from_and_to_ile_de_france_stations_without_sncf_train(tmp_path):
+    nord, far, area = "87000021", "87000023", "IDFM:71517"
+    stations = {nord: ["Paris Nord", 48.880, 2.355], far: ["Lille", 50.63, 3.07]}
+    hours = "!" * 6 + chr(35 + 25) * 18  # 25 min from 06:00, nothing before
+    access = {
+        "areas": [area],
+        "hubs": [nord],
+        "modes": ["en RER B"],
+        "to": [[0, 0, 0, hours]],  # area -> Paris Nord
+        "from": [[0, 0, 0, hours]],  # Paris Nord -> area
+    }
+    areas = [[area, "Châtelet - Les Halles", 48.862, 2.346, "RER A · RER B", 2000]]
+    tt = {
+        "date": "20261202",
+        "stations": [nord, far],
+        "cats": ["TGV INOUI"],
+        "trips": [["out", 0, [0, -1, 540, 1, 600, -1]], ["back", 0, [1, -1, 360, 0, 420, -1]]],
+    }
+    out = node(
+        """const tl = plan.loadTimetable(input.tt, plan.stationTransfers(input.stations));
+const idx = plan.stationIndex(input.stations, input.tt, input.areas);
+const hit = plan.searchStations(idx, "chatelet halles")[0];
+const links = plan.accessLinks(input.access, [input.ids.area]);
+const t2 = plan.withLinks(tl, links);
+const fmt = (j) => ({ dep: j.dep, arr: j.arr, trains: j.legs.map((l) => l.trip.train),
+  start: j.startWalk?.to ?? null, end: j.endWalk?.from ?? null });
+const out = { hit: [hit.uic, hit.name, hit.idf, hit.lines, hit.weight], nLinks: links.length,
+  hours: links[0][2].slice(5, 7), cachedUntouched: tl.transfers.has(input.ids.area),
+  leave: plan.plan(t2, input.ids.area, input.ids.far, 480).map(fmt),
+  reach: plan.plan(t2, input.ids.far, input.ids.area, 300).map(fmt) };""",
+        tmp_path,
+        tt=tt,
+        stations=stations,
+        areas=areas,
+        access=access,
+        ids={"area": area, "far": far},
+    )
+    assert out["hit"] == [area, "Châtelet - Les Halles", True, "RER A · RER B", 200]
+    assert out["nLinks"] == 2 and out["hours"] == [None, 25]
+    assert out["cachedUntouched"] is False  # links are added to a copy for this search only
+    # RER B to Paris Nord 25 min + 5 min margin before the 09:00 train
+    assert out["leave"] == [{"dep": 510, "arr": 600, "trains": ["out"], "start": nord, "end": None}]
+    # train to Paris Nord at 07:00, then RER B
+    assert out["reach"] == [
+        {"dep": 360, "arr": 445, "trains": ["back"], "start": None, "end": nord}
+    ]
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");

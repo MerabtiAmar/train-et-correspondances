@@ -18,8 +18,9 @@ export function normalize(s) {
     .trim();
 }
 
-/** Searchable stations: those with trains in the timetable, weighted by traffic. */
-export function stationIndex(stations, tt) {
+/** Searchable stations: those with trains in the timetable, weighted by traffic, then the
+ *  Île-de-France stations without SNCF train (geo/idf-stations.json rows: metro, RER, tram). */
+export function stationIndex(stations, tt, areas = []) {
   const weight = new Map();
   for (const [, , flat] of tt.trips) for (let i = 0; i < flat.length; i += 3) {
     const uic = tt.stations[flat[i]];
@@ -29,6 +30,10 @@ export function stationIndex(stations, tt) {
   for (const [uic, w] of weight) {
     const [name, lat, lon] = stations[uic] ?? [`Gare ${uic}`, null, null];
     out.push({ uic, name, lat, lon, weight: w, norm: normalize(name), words: normalize(name).split(" ") });
+  }
+  for (const [id, name, lat, lon, lines, calls] of areas) {
+    // calls of metro / RER / tram a day, scaled to rank next to SNCF trains a day
+    out.push({ uic: id, name, lat, lon, weight: Math.round(calls / 10), lines, idf: true, norm: normalize(name), words: normalize(name).split(" ") });
   }
   return out.sort((a, b) => b.weight - a.weight);
 }
@@ -100,6 +105,33 @@ export function stationTransfers(stations, idf = null) {
   }
   for (const [i, j, mode, hours] of idf?.links ?? []) add(idf.stations[i], idf.stations[j], hours, mode);
   return out;
+}
+
+/** 24 hourly minutes from geo/idf-access-*.json ("!" = not offered that hour). */
+export function decodeHours(text) {
+  return [...text].map((c) => (c === "!" ? null : c.charCodeAt(0) - 35));
+}
+
+/** Station changes between the given Île-de-France stations (no SNCF train) and the main SNCF
+ *  stations of Île-de-France, both ways: [[from, to, hourly minutes, mode]]. */
+export function accessLinks(access, ids) {
+  const want = new Set(ids);
+  const out = [];
+  for (const [a, h, m, s] of access.to) {
+    if (want.has(access.areas[a])) out.push([access.areas[a], access.hubs[h], decodeHours(s), access.modes[m]]);
+  }
+  for (const [h, a, m, s] of access.from) {
+    if (want.has(access.areas[a])) out.push([access.hubs[h], access.areas[a], decodeHours(s), access.modes[m]]);
+  }
+  return out;
+}
+
+/** A copy of the timetable with extra station changes (the cached one is left as is). */
+export function withLinks(tl, links) {
+  if (!links.length) return tl;
+  const transfers = new Map(tl.transfers);
+  for (const [a, b, minutes, mode] of links) transfers.set(a, [...(transfers.get(a) ?? []), [b, minutes, mode]]);
+  return { ...tl, transfers };
 }
 
 // ---- timetable -----------------------------------------------------------------------------
