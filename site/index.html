@@ -76,6 +76,7 @@
       dialog#help { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: 80vh; }
     }
     .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+    .pill.neutral { background: var(--soft); color: var(--muted); }
     .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
     .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
     /* journey timeline: time | rail (line + dots) | station, ride or change */
@@ -156,7 +157,7 @@
         <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
         <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct.</li>
         <li>Plus tôt, on indique la part de correspondances ratées observée pour la même marge et le même type de train (11 % en moyenne ; au-delà de 10 minutes de marge, surtout à cause de suppressions).</li>
-        <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare : à pied si moins de 700 m, et en Île-de-France en métro, RER, Transilien ou tram, avec des temps calculés chaque nuit heure par heure à partir des horaires Île-de-France Mobilités (marche dans les gares et attente comprises, pire cas de l'heure). Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
+        <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare : à pied si moins de 700 m, et en Île-de-France en métro, RER, Transilien ou tram, avec des temps calculés chaque nuit heure par heure à partir des horaires Île-de-France Mobilités (marche dans les gares et attente comprises, pire cas de l'heure). Entre deux gares d'Île-de-France, le métro ou le RER seul est proposé quand il est plus rapide, et un trajet peut commencer ou finir par une traversée (par exemple le RER B jusqu'à Roissy). Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
       </ul>
     </details>
 

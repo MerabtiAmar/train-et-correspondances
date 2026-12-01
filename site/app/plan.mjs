@@ -166,22 +166,31 @@ function lowerBound(list, minute) {
   return lo;
 }
 
+/** Minutes of a station change at time `at`: fixed, or by hour (null: not offered then). */
+export const minutesAt = (minutes, at) => (typeof minutes === "number" ? minutes : minutes[Math.floor(at / 60) % 24] ?? null);
+
 /** RAPTOR rounds after boarding `first` at stop k0: the earliest arrival at `to` with 1, 2, ...
  *  trains. Each round only boards trains from stations reached earlier than ever before, by
- *  train or by changing station on foot / by metro just after. */
-function raptorFrom(tl, first, k0, to, maxTrips) {
+ *  train or by changing station on foot / by metro just after; a journey may end with such a
+ *  change (e.g. RER to the airport). `origin` (the searched station) is never reached again. */
+function raptorFrom(tl, first, k0, to, maxTrips, origin = null) {
   const best = new Map(); // uic -> earliest arrival so far, any round
   best.set(first.stops[k0].uic, depMin(first.stops[k0])); // never come back to the origin
+  if (origin) best.set(origin, depMin(first.stops[k0]));
   const results = [];
-  const walkOn = (reached) => { // journeys end on a train: no walking to the destination
+  let roundBest = null; // best label at `to` found in the current round
+  const walkOn = (reached) => {
     for (const [uic, lab] of [...reached]) {
+      if (uic === to) continue;
       for (const [v, minutes, mode] of tl.transfers?.get(uic) ?? []) {
-        const min = typeof minutes === "number" ? minutes : minutes[Math.floor(lab.arr / 60) % 24];
+        const min = minutesAt(minutes, lab.arr);
         if (min == null) continue;
         const a = lab.arr + min;
-        if (v === to || a >= (best.get(to) ?? Infinity) || a >= (best.get(v) ?? Infinity)) continue;
+        if (a >= (best.get(to) ?? Infinity) || a >= (best.get(v) ?? Infinity)) continue;
         best.set(v, a);
-        reached.set(v, { arr: a, trip: lab.trip, walk: { min, mode }, prev: lab });
+        const label = { arr: a, trip: lab.trip, walk: { min, mode }, prev: lab };
+        if (v === to) roundBest = label;
+        else reached.set(v, label);
       }
     }
   };
@@ -193,8 +202,9 @@ function raptorFrom(tl, first, k0, to, maxTrips) {
     best.set(s.uic, a);
     marked.set(s.uic, { arr: a, trip: first, from: k0, to: j, prev: null });
   }
-  if (marked.has(to)) results.push(marked.get(to));
+  roundBest = marked.get(to) ?? null;
   walkOn(marked);
+  if (roundBest) results.push(roundBest);
   for (let round = 2; round <= maxTrips && marked.size; round++) {
     const board = new Map(); // trip -> earliest boarding { k, prev }
     for (const [uic, lab] of marked) {
@@ -220,42 +230,76 @@ function raptorFrom(tl, first, k0, to, maxTrips) {
         next.set(s.uic, { arr: a, trip: t, from: k, to: j, prev });
       }
     }
-    if (next.has(to)) results.push(next.get(to));
+    roundBest = next.get(to) ?? null;
     walkOn(next);
+    if (roundBest) results.push(roundBest);
     marked = next;
   }
   return results.map((lab) => {
     const legs = [];
+    let endWalk = null;
     for (let l = lab; l; l = l.prev) {
-      if (l.walk) legs[0].walk = l.walk; // changing station before boarding legs[0]
-      else legs.unshift({ trip: l.trip, from: l.from, to: l.to });
+      if (!l.walk) legs.unshift({ trip: l.trip, from: l.from, to: l.to });
+      else if (!legs.length) endWalk = { ...l.walk, from: l.prev.trip.stops[l.prev.to].uic, to };
+      else legs[0].walk = l.walk; // changing station before boarding legs[0]
     }
     const gaps = legs.slice(1).map((leg, i) =>
       depMin(leg.trip.stops[leg.from]) - arrMin(legs[i].trip.stops[legs[i].to]) - (leg.walk?.min ?? 0));
-    return { dep: depMin(first.stops[k0]), arr: lab.arr, legs, gaps, gap: gaps[0] ?? null };
+    return { dep: depMin(first.stops[k0]), arr: lab.arr, legs, gaps, gap: gaps[0] ?? null, endWalk };
   });
 }
 
 /** Journeys from -> to leaving at or after `afterMin` (minutes since the timetable's midnight):
- *  up to `maxTrips` trains, changes of at least 5 min. For each first train the option with the
- *  lowest arrival + 20 min per change is kept (fewer changes on ties); then journeys
- *  beaten on departure, arrival and number of changes at once, or longer than 1.5 x the fastest
- *  + 1 h, are dropped. */
+ *  - no train at all when the two stations are linked by a station change (metro, RER, on foot);
+ *  - otherwise up to `maxTrips` trains, changes of at least 5 min, possibly starting by changing
+ *    station (leave early enough to arrive 5 min before the train) or ending with one.
+ *  For each first train the option with the lowest arrival + 20 min per change is kept (fewer
+ *  changes on ties); then journeys beaten on departure, arrival and number of changes at once, or
+ *  longer than 1.5 x the fastest + 1 h, or slower than going straight by metro / RER, are dropped. */
 export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
   if (from === to) return [];
   const found = [];
-  for (const [t, k] of tl.byUic.get(from) ?? []) {
-    const d = t.stops[k].dep;
-    if (d < 0 || d < afterMin || d > afterMin + WINDOW_MIN || k >= t.stops.length - 1) continue;
-    const options = raptorFrom(tl, t, k, to, maxTrips);
-    if (!options.length) continue;
-    // options come by number of trains: strict < keeps the simpler one on ties
-    const cost = (o) => o.arr + CHANGE_COST * (o.legs.length - 1);
-    found.push(options.reduce((b, o) => (cost(o) < cost(b) ? o : b)));
+  const links = tl.transfers?.get(from) ?? [];
+  for (const [v, minutes, mode] of links) {
+    const min = v === to ? minutesAt(minutes, afterMin) : null;
+    if (min != null) found.push({ dep: afterMin, arr: afterMin + min, legs: [], gaps: [], gap: null, crossing: { min, mode, from, to } });
+  }
+  const cost = (o) => o.arr + CHANGE_COST * Math.max(o.legs.length - 1, 0);
+  const starts = [[from, null], ...links.filter(([v]) => v !== to).map(([v, minutes, mode]) => [v, { minutes, mode }])];
+  for (const [uic, change] of starts) {
+    for (const [t, k] of tl.byUic.get(uic) ?? []) {
+      const d = t.stops[k].dep;
+      if (d < 0 || k >= t.stops.length - 1) continue;
+      let leave = d;
+      let startWalk = null;
+      if (change) {
+        // a train also calling at the origin is better boarded there
+        if (t.stops.some((s) => s.uic === from)) continue;
+        const m1 = minutesAt(change.minutes, d);
+        const m2 = m1 == null ? null : minutesAt(change.minutes, d - m1 - MIN_GAP);
+        if (m1 == null || m2 == null) continue;
+        const min = Math.max(m1, m2);
+        leave = d - min - MIN_GAP;
+        startWalk = { min, mode: change.mode, from, to: uic };
+      }
+      if (leave < afterMin || leave > afterMin + WINDOW_MIN) continue;
+      const options = raptorFrom(tl, t, k, to, maxTrips, from);
+      if (!options.length) continue;
+      // options come by number of trains: strict < keeps the simpler one on ties
+      const pick = options.reduce((b, o) => (cost(o) < cost(b) ? o : b));
+      found.push(startWalk ? { ...pick, dep: leave, startWalk } : pick);
+    }
   }
   const beats = (o, j) => o.dep >= j.dep && o.arr <= j.arr && o.legs.length <= j.legs.length
     && (o.dep > j.dep || o.arr < j.arr || o.legs.length < j.legs.length);
-  const kept = found.filter((j) => !found.some((o) => o !== j && beats(o, j)));
+  // metro / RER / walk between the two stations runs all the time: a journey by train that is not
+  // faster than it at the same time of day is a detour
+  const across = links.find(([v]) => v === to);
+  const detour = (j) => {
+    const m = across && j.legs.length ? minutesAt(across[1], j.dep) : null;
+    return m != null && j.arr - j.dep >= m;
+  };
+  const kept = found.filter((j) => !detour(j) && !found.some((o) => o !== j && beats(o, j)));
   // identical timings (two trains leaving together): keep the one with fewer changes
   const unique = new Map();
   for (const j of kept.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.legs.length - b.legs.length)) {

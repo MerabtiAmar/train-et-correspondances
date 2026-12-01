@@ -19,5 +19,7 @@ Montparnasse -> Gare de Lyon 36-39 min, Gare du Nord -> CDG 2 53-55 min).
 
 ## Limits
 Planned times only (no IDF real time: needs a PRIM key; to revisit once the site is used).
-Journeys cannot start or end at an IDF-only station, nor end with a crossing (step 2). Licence
+Journeys may be a crossing alone (shown when faster than any train), start with one (leave
+crossing time + 5 min before the train) or end with one; trains slower than the direct crossing
+are dropped as detours. Journeys cannot start or end at an IDF-only station (step 2). Licence
 Mobilités (not ODbL): attribution on the page, README and in each file; files keep that licence.

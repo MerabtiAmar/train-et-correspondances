@@ -17,8 +17,8 @@ Modelling (`src/tc/learn/`, ADR 0006-0007, docs/experiments/2026-12-01-*.md):
 
 ## Next
 1. Check the nightly run incl. the IDF step (GitHub > Actions); usability test with 3-5 people.
-2. Step 2: start/end at any IDF station, end a journey by RER (e.g. Montparnasse -> CDG); IDF real
-   time (PRIM key) once the site is used; user-set transfer time; works/strikes from alert text.
+2. Step 2: start/end at any IDF station (e.g. La Défense); IDF real time (PRIM key) once the
+   site is used; user-set transfer time; works/strikes from alert text.
 3. Phase 0 interviews (owner, docs/interviews/); 4-week data gate ~2026-12-14.
 
 ## Open questions

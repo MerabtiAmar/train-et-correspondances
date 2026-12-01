@@ -297,6 +297,61 @@ const out = { at0900: go(input.at0900, input.idf), at0850: go(input.at0850, inpu
 
 
 @needs_node
+def test_journeys_without_train_or_starting_or_ending_with_a_station_change(tmp_path):
+    nord, mont, far, side = "87000021", "87000022", "87000023", "87000024"
+    stations = {
+        nord: ["Paris Nord", 48.880, 2.355],
+        mont: ["Paris Montparnasse", 48.841, 2.320],  # 5 km: no walking link, metro only
+        far: ["Bordeaux", 44.826, -0.556],
+        side: ["Creil", 49.264, 2.474],
+    }
+    idf = {
+        "stations": [nord, mont],
+        "links": [[0, 1, "en métro 4", [39] * 24], [1, 0, "en métro 4", [39] * 24]],
+    }
+    tt = {
+        "date": "20261202",
+        "stations": [nord, mont, far, side],
+        "cats": ["Train TER"],
+        "trips": [
+            ["x", 0, [0, -1, 490, 3, 520, -1]],  # Nord 08:10 -> Creil, then back:
+            ["y", 0, [3, -1, 530, 1, 580, -1]],  # Creil -> Montparnasse 09:40: a 90-min detour
+            ["t", 0, [1, -1, 570, 2, 660, -1]],  # Montparnasse 09:30 -> Bordeaux 11:00
+            ["u", 0, [2, -1, 360, 0, 420, -1]],  # Bordeaux 06:00 -> Nord 07:00
+        ],
+    }
+    out = node(
+        """const tl = plan.loadTimetable(input.tt, plan.stationTransfers(input.stations, input.idf));
+const fmt = (j) => ({ dep: j.dep, arr: j.arr, trains: j.legs.map((l) => l.trip.train), crossing: j.crossing ?? null,
+  start: j.startWalk ?? null, end: j.endWalk ?? null });
+const ids = input.ids;
+const out = { across: plan.plan(tl, ids.nord, ids.mont, 480).map(fmt),
+  startBy: plan.plan(tl, ids.nord, ids.far, 480).map(fmt), endBy: plan.plan(tl, ids.far, ids.mont, 300).map(fmt) };""",
+        tmp_path,
+        tt=tt,
+        stations=stations,
+        idf=idf,
+        ids={"nord": nord, "mont": mont, "far": far},
+    )
+    metro = {"min": 39, "mode": "en métro 4"}
+    # straight by metro; the train detour (08:10 -> 09:40) is slower than the metro: dropped
+    assert out["across"] == [
+        {"dep": 480, "arr": 519, "trains": [], "crossing": {**metro, "from": nord, "to": mont},
+         "start": None, "end": None}
+    ]  # fmt: skip
+    # metro first, leaving 39 + 5 min before the 09:30 train
+    assert out["startBy"] == [
+        {"dep": 526, "arr": 660, "trains": ["t"], "crossing": None,
+         "start": {**metro, "from": nord, "to": mont}, "end": None}
+    ]  # fmt: skip
+    # train to Paris Nord, then the metro to Montparnasse
+    assert out["endBy"] == [
+        {"dep": 360, "arr": 459, "trains": ["u"], "crossing": None, "start": None,
+         "end": {**metro, "from": nord, "to": mont}}
+    ]  # fmt: skip
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");

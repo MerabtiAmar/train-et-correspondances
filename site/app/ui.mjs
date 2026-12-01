@@ -184,14 +184,31 @@ function liveDelay(trip, k0, tl, now) {
   return st.hasKnown ? { delay: st.knownDelay } : null;
 }
 
+// "en métro 4 puis RER B" -> "Métro 4 puis RER B"; "à pied" -> "À pied"
+function modeTitle(mode) {
+  const m = mode.replace(/^en /, "");
+  return m.charAt(0).toUpperCase() + m.slice(1);
+}
+
 function journeyCard(j, later, tl, now) {
+  const across = j.crossing; // no train: metro / RER / on foot only
   const direct = j.legs.length === 1;
-  const [label, tone] = direct ? ["Direct", "low"] : reliabilityLabel(j.reliability);
+  const oneTrain = direct && (j.startWalk || j.endWalk); // metro / RER before or after the train
+  const [label, tone] = across ? ["Sans train", "neutral"] : direct ? [oneTrain ? "Un seul train" : "Direct", "low"] : reliabilityLabel(j.reliability);
   const first = j.legs[0];
-  const live = liveDelay(first.trip, first.from, tl, now);
+  const last = j.legs[j.legs.length - 1];
+  const from = across?.from ?? j.startWalk?.from ?? first.trip.stops[first.from].uic;
+  const to = across?.to ?? j.endWalk?.to ?? last.trip.stops[last.to].uic;
+  const live = first ? liveDelay(first.trip, first.from, tl, now) : null;
   const where = (c) => (c.walk ? `${stationName(c.uic)} → ${stationName(c.toUic)} (${c.walk.mode}, marge ${Math.round(c.gap)} min)` : `${stationName(c.uic)} (${Math.round(c.gap)} min)`);
   const n = j.connections.length;
-  const change = direct ? "sans correspondance" : n === 1 ? `1 correspondance à ${where(j.connections[0])}` : `${n} correspondances : ${j.connections.map(where).join(", ")}`;
+  const change = across ? "transports d'Île-de-France, attente comprise"
+    : direct ? "sans correspondance" : n === 1 ? `1 correspondance à ${where(j.connections[0])}` : `${n} correspondances : ${j.connections.map(where).join(", ")}`;
+  const summary = [
+    j.startWalk && `départ ${j.startWalk.mode} jusqu'à ${stationName(j.startWalk.to)} (${j.startWalk.min} min)`,
+    change,
+    j.endWalk && `fin ${j.endWalk.mode} depuis ${stationName(j.endWalk.from)} (${j.endWalk.min} min)`,
+  ].filter(Boolean).join(" · ");
   const anyLive = j.connections.some((c) => c.source === "live");
   const details = el("div", { class: "details", hidden: true }, journeyDetails(j, later, tl, now));
   const card = el("li", { class: "journey" },
@@ -199,32 +216,40 @@ function journeyCard(j, later, tl, now) {
       details.hidden = !details.hidden;
       e.currentTarget.setAttribute("aria-expanded", String(!details.hidden));
     } },
-      el("div", { class: "c-times", "data-tip": `Départ prévu à ${minText(j.dep)} de ${stationName(first.trip.stops[first.from].uic)}, arrivée prévue à ${minText(j.arr)} à ${stationName(j.legs[j.legs.length - 1].trip.stops[j.legs[j.legs.length - 1].to].uic)}.` },
+      el("div", { class: "c-times", "data-tip": `Départ à ${minText(j.dep)} de ${stationName(from)}, arrivée ${across || j.endWalk ? "vers" : "prévue à"} ${minText(j.arr)} à ${stationName(to)}.` },
         el("strong", {}, minText(j.dep)), " → ", el("strong", {}, minText(j.arr))),
-      el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${direct ? "" : n === 1 ? ", correspondance comprise" : ", correspondances comprises"}.` }, duration(j.arr - j.dep)),
-      el("div", { class: "c-trains", "data-tip": steps(j) }, j.legs.map((l) => trainTag(l.trip)).join(" puis "),
-        el("div", { class: "muted small" }, change,
+      el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${across ? ", attente comprise" : direct ? "" : n === 1 ? ", correspondance comprise" : ", correspondances comprises"}.` }, duration(j.arr - j.dep)),
+      el("div", { class: "c-trains", "data-tip": steps(j) }, across ? modeTitle(across.mode) : j.legs.map((l) => trainTag(l.trip)).join(" puis "),
+        el("div", { class: "muted small" }, summary,
           live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")),
       el("div", { class: "c-rel" }, el("span", {
         class: `pill ${tone}`,
-        "data-tip": direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
-          : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
-      }, direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
+        "data-tip": across ? `Pas de train SNCF : ${across.mode}, environ ${across.min} min attente comprise (pire cas de l'heure), d'après les horaires prévus d'Île-de-France Mobilités. Pas de prévision de retard pour ces transports.`
+          : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
+            : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
+            : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
+      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`))),
     details);
   return card;
 }
 
 function steps(j) {
-  return j.legs.map((l, i) => {
+  if (j.crossing) return `${modeTitle(j.crossing.mode)} de ${stationName(j.crossing.from)} à ${stationName(j.crossing.to)}, environ ${j.crossing.min} min attente comprise.`;
+  const parts = [];
+  if (j.startWalk) parts.push(`Rejoignez ${stationName(j.startWalk.to)} ${j.startWalk.mode} (environ ${j.startWalk.min} min)`);
+  j.legs.forEach((l, i) => {
     const a = l.trip.stops[l.from];
     const b = l.trip.stops[l.to];
-    const verb = i === 0 ? "Prenez" : l.walk ? `rejoignez ${stationName(a.uic)} ${l.walk.mode} (environ ${l.walk.min} min), puis prenez` : "puis";
-    return `${verb} le ${trainTag(l.trip)} de ${stationName(a.uic)} (${minText(a.dep >= 0 ? a.dep : a.arr)}) à ${stationName(b.uic)} (${minText(b.arr >= 0 ? b.arr : b.dep)})`;
-  }).join(", ") + ".";
+    const verb = i === 0 ? (j.startWalk ? "puis prenez" : "Prenez") : l.walk ? `rejoignez ${stationName(a.uic)} ${l.walk.mode} (environ ${l.walk.min} min), puis prenez` : "puis";
+    parts.push(`${verb} le ${trainTag(l.trip)} de ${stationName(a.uic)} (${minText(a.dep >= 0 ? a.dep : a.arr)}) à ${stationName(b.uic)} (${minText(b.arr >= 0 ? b.arr : b.dep)})`);
+  });
+  if (j.endWalk) parts.push(`puis rejoignez ${stationName(j.endWalk.to)} ${j.endWalk.mode} (environ ${j.endWalk.min} min)`);
+  return parts.join(", ") + ".";
 }
 
 /** Journey details as a timeline: each departure and arrival on its own line (time in bold, dot,
- *  station), the ride between them (train, direction, duration), the change between two trains. */
+ *  station), the ride between them (train, direction, duration), the change between two trains,
+ *  and the metro / RER / walk parts on a dotted line. */
 function journeyDetails(j, later, tl, now) {
   const dep = (s) => (s.dep >= 0 ? s.dep : s.arr);
   const arr = (s) => (s.arr >= 0 ? s.arr : s.dep);
@@ -232,7 +257,13 @@ function journeyDetails(j, later, tl, now) {
     el("div", { class: "tl-time" }, minText(minute)),
     el("div", { class: "tl-rail" }),
     el("div", { class: "tl-place" }, stationName(uic), note ? el("span", { class: "muted small" }, ` · ${note}`) : ""));
+  const walkRow = (w) => el("div", { class: "tl-row tl-change" },
+    el("div", { class: "tl-time" }),
+    el("div", { class: "tl-rail" }),
+    el("div", { class: "tl-body" }, el("strong", {}, modeTitle(w.mode)), ` · environ ${w.min} min, attente comprise`));
   const rows = [];
+  if (j.crossing) rows.push(stop("dep", j.dep, j.crossing.from, "départ"), walkRow(j.crossing), stop("arr", j.arr, j.crossing.to, "arrivée"));
+  if (j.startWalk) rows.push(stop("dep", j.dep, j.startWalk.from, "départ"), walkRow(j.startWalk));
   // with several connections, flag the riskiest one when it clearly stands out
   const risks = j.connections.map((c) => c.risk).sort((x, y) => y - x);
   const riskiest = risks.length > 1 && risks[0] - risks[1] >= 0.02 ? risks[0] : null;
@@ -241,14 +272,14 @@ function journeyDetails(j, later, tl, now) {
     const b = leg.trip.stops[leg.to];
     const terminus = leg.trip.stops[leg.trip.stops.length - 1].uic;
     const live = i === 0 ? liveDelay(leg.trip, leg.from, tl, now) : null;
-    rows.push(stop("dep", dep(a), a.uic, i === 0 ? "départ" : ""));
+    rows.push(stop("dep", dep(a), a.uic, i === 0 && !j.startWalk ? "départ" : ""));
     rows.push(el("div", { class: "tl-row tl-ride" },
       el("div", { class: "tl-time" }),
       el("div", { class: "tl-rail" }),
       el("div", { class: "tl-body" }, el("strong", {}, trainTag(leg.trip)),
         terminus !== b.uic ? ` direction ${stationName(terminus)}` : "", ` · ${duration(arr(b) - dep(a))}`,
         live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")));
-    rows.push(stop("arr", arr(b), b.uic, i === j.legs.length - 1 ? "arrivée" : ""));
+    rows.push(stop("arr", arr(b), b.uic, i === j.legs.length - 1 && !j.endWalk ? "arrivée" : ""));
     const c = j.connections[i];
     if (!c) return;
     const why = c.certain ? c.certain
@@ -268,14 +299,18 @@ function journeyDetails(j, later, tl, now) {
             el("span", { class: `pill ${reliabilityLabel(1 - c.risk)[1]}` }, `${reliabilityLabel(1 - c.risk)[0]} · ${chance(c)} %`))),
         el("div", {}, `${riskWords(c.risk)} — ${why}.`))));
   });
+  if (j.endWalk) rows.push(walkRow(j.endWalk), stop("arr", j.arr, j.endWalk.to, "arrivée"));
   const out = [el("div", { class: "tl" }, rows)];
+  if (j.crossing || j.startWalk || j.endWalk) {
+    out.push(el("p", { class: "muted small" }, "Temps en métro, RER ou à pied : estimation d'après les horaires prévus d'Île-de-France Mobilités, marche dans les gares et attente comprises (pire cas de l'heure)."));
+  }
   if (j.connections.length > 1) {
     out.push(el("p", { class: "muted small" },
       `Fiabilité du trajet : ${j.connections.map((c) => `${chance(c)} %`).join(" × ")} ≈ ${Math.round(100 * j.reliability)} % (on multiplie les chances de chaque correspondance).`));
   }
   if (j.legs.length > 1 && j.reliability < 0.75) {
-    const safer = later.find((o) => o.legs.length === 1 || o.reliability >= 0.9);
-    if (safer) out.push(el("p", { class: "tip" }, `Plus sûr : le trajet de ${minText(safer.dep)} (arrivée ${minText(safer.arr)}, ${safer.legs.length === 1 ? "direct" : `fiabilité ${Math.round(100 * safer.reliability)} %`}).`));
+    const safer = later.find((o) => o.legs.length <= 1 || o.reliability >= 0.9);
+    if (safer) out.push(el("p", { class: "tip" }, `Plus sûr : le trajet de ${minText(safer.dep)} (arrivée ${minText(safer.arr)}, ${safer.legs.length <= 1 ? "sans correspondance" : `fiabilité ${Math.round(100 * safer.reliability)} %`}).`));
   }
   return out;
 }
