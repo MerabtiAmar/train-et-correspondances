@@ -1,0 +1,11 @@
+// Cloudflare Worker serving the static site in ./site (free plan, static assets only, no code).
+// Deployed automatically by Cloudflare's Git integration on every push to main.
+{
+  "name": "train-correspondances",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}
