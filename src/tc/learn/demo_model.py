@@ -6,6 +6,7 @@ Only features a browser can compute from the live GTFS-RT feed are used (see sit
 which mirrors them). Each training pair gets a random question time 1-60 min before train A's
 planned arrival. Exports:
 - <out>/model/connection.json: trees, isotonic calibration, held-out metrics;
+- <out>/model/plan.json: booking-time connection model (tc.learn.plan_model), with its gate;
 - <out>/geo/*, <out>/model/connection_rates.json: see tc.learn.site_data.
 Metrics come from a model trained without the last TEST_DAYS days and scored on them; the
 exported model is then retrained on every day.
@@ -29,6 +30,7 @@ from tc.learn.connections import TRANSFER_MIN, events, gap_baseline, pairs
 from tc.learn.connections_sameday import pair_state
 from tc.learn.evaluate import CALIBRATION_GROUPS, day_groups, fit_isotonic
 from tc.learn.metrics import auc, brier, ece
+from tc.learn.plan_model import passes_gate, train_and_export
 from tc.learn.sameday import passed_stops
 from tc.learn.site_data import write_all
 from tc.learn.table import booking_horizon, build_table
@@ -193,6 +195,9 @@ def main() -> int:
     (args.out / "model" / "connection.json").write_text(
         json.dumps(spec, separators=(",", ":")), encoding="utf-8"
     )
+    # booking-time connection model (published only if it beats the rate table, see plan_model)
+    plan = train_and_export(all_pairs, table, args.out, days)
+    print(f"plan model held-out: {plan}, enabled: {passes_gate(plan)}")
     today = datetime.now(PARIS).date()
     # three days: between midnight and the next nightly run, 'tomorrow' is already published
     days = [today + timedelta(days=k) for k in range(3)]

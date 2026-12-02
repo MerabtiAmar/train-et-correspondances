@@ -378,6 +378,33 @@ export function rateRisk(rates, category, gap) {
   return row[g - rates.gaps[0]] ?? rates.rates["*"][g - rates.gaps[0]];
 }
 
+/** Features of the booking-time model (tc.learn.plan_model) for connection legA -> legB, from
+ *  the timetable and the rates exported with the model (null when a rate is unknown). */
+export function planFeatures(model, legA, legB, gap, plannedArr) {
+  const a = legA.trip;
+  const b = legB.trip;
+  const sa = a.stops[legA.to];
+  const sb = b.stops[legB.from];
+  const { hour, weekday } = parisClock(plannedArr);
+  const [lo, hi] = model.gap_range;
+  const rate = (name, key) => model.rates[name][key] ?? null;
+  return {
+    gap: Math.min(Math.max(gap, lo), hi), hour, weekday,
+    run_a: arrMin(sa) - depMin(a.stops[0]), run_b: depMin(sb) - depMin(b.stops[0]),
+    station: rate("station", sa.uic), train_a: rate("train_a", a.train), train_b: rate("train_b", b.train),
+    cat_a: rate("cat_a", a.category), cat_b: rate("cat_b", b.category),
+  };
+}
+
+/** Booking-time miss probability from the planned-connection model (model/plan.json, trained
+ *  nightly); null when the model is missing or not published by its gate (the rate table
+ *  applies then). */
+export function planRisk(model, legA, legB, gap, plannedArr) {
+  if (!model?.enabled) return null;
+  const f = planFeatures(model, legA, legB, gap, plannedArr);
+  return predict(model, model.features.map((k) => f[k])).calibrated;
+}
+
 /** The feed's run of `train` calling at `uic` around the planned time `expected` (epoch s).
  *  The train number alone is not enough: the same number runs every day. */
 export function liveRun(feed, train, uic, expected, now) {
@@ -395,7 +422,8 @@ export function liveRun(feed, train, uic, expected, now) {
 
 /** Risk of one planned connection (train A arriving at `uic`, train B leaving it).
  *  Live model when A reaches `uic` within the next 60 min and is in the feed; otherwise the
- *  observed rate for that gap. Known cancellations give certainty. */
+ *  booking-time model (ctx.plan) when published, else the observed rate for that gap. Known
+ *  cancellations give certainty. */
 export function connectionRisk(ctx, legA, legB, now) {
   const { feed, spec, rates, timetable: tl } = ctx;
   const a = legA.trip;
@@ -427,6 +455,8 @@ export function connectionRisk(ctx, legA, legB, now) {
     };
     return { ...out, source: "live", risk: predict(spec, spec.features.map((k) => f[k])).calibrated };
   }
+  const planned = planRisk(ctx.plan, legA, legB, gap, plannedArr);
+  if (planned != null) return { ...out, source: "model", risk: planned };
   return { ...out, risk: rateRisk(rates, a.category, gap) };
 }
 

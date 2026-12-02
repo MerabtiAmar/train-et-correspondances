@@ -172,7 +172,7 @@ function renderJourneys() {
     return show("results", el("p", { class: "muted" },
       `Aucun trajet de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} au départ dans les 4 heures qui suivent.`));
   }
-  const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, timetable: tl };
+  const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, plan: state.plan, timetable: tl };
   const now = nowS();
   const assessed = list.map((j) => assess(ctx, j, now));
   const tip = (text, label) => el("span", { "data-tip": text, tabindex: "0" }, label);
@@ -304,7 +304,7 @@ function journeyCard(j, later, tl, now) {
         "data-tip": across ? `Pas de train SNCF : ${across.mode}, environ ${across.min} min attente comprise (pire cas de l'heure), d'après les horaires prévus d'Île-de-France Mobilités. Pas de prévision de retard pour ces transports.`
           : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
             : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
-            : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
+            : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : j.connections.some((c) => c.source === "model") ? "d'après les correspondances des dernières semaines (même gare, mêmes trains, même heure, même marge)" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
       }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`), lossLine(j, tl))));
   return card;
 }
@@ -376,7 +376,8 @@ function journeyDetails(j, later, tl, now) {
     if (!c) return;
     const why = c.certain ? c.certain
       : c.source === "live" ? `d'après les retards en direct${c.liveA?.knownDelay >= 1 ? ` (votre train a ${delayText(c.liveA.knownDelay)})` : ""}`
-        : "d'après les correspondances observées ces dernières semaines";
+        : c.source === "model" ? "estimé d'après les correspondances des dernières semaines dans cette gare, avec ces trains, à cette heure"
+          : "d'après les correspondances observées ces dernières semaines";
     rows.push(el("div", { class: "tl-row tl-change" },
       el("div", { class: "tl-time" }),
       el("div", { class: "tl-rail" }),
@@ -516,9 +517,11 @@ async function init() {
   $("trip-form").addEventListener("submit", search);
   $("live-open").addEventListener("toggle", (e) => { if (e.target.open) highlights(); });
   try {
-    const [spec, rates, stations, tt, idf] = await Promise.all([
+    const [spec, rates, plan, stations, tt, idf] = await Promise.all([
       fetch("model/connection.json").then((r) => r.json()),
       fetch("model/connection_rates.json").then((r) => r.json()),
+      // booking-time model (optional: the rate table applies without it)
+      fetch("model/plan.json").then((r) => (r.ok ? r.json() : null), () => null),
       stationsData(),
       timetableFor(ymd(nowS())),
       // stations reached only by metro / RER / tram (optional)
@@ -526,7 +529,7 @@ async function init() {
     ]);
     const areas = idf?.areas ?? [];
     state.areas = Object.fromEntries(areas.map((a) => [a[0], a]));
-    Object.assign(state, { spec, rates, stations, index: stationIndex(stations, rawTimetableShape(tt), areas) });
+    Object.assign(state, { spec, rates, plan, stations, index: stationIndex(stations, rawTimetableShape(tt), areas) });
     renderRecent();
     show("status", "");
     $("go").disabled = false;

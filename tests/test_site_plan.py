@@ -451,6 +451,67 @@ const out = { total: r(a.total), parts: a.parts.map(r), atLeast: a.atLeast, noPl
 
 
 @needs_node
+def test_booking_time_model_features_match_python_and_fall_back_when_disabled(tmp_path):
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    import polars as pl
+
+    from tc.learn import plan_model as pm
+
+    # A: origin 07:00, X 09:00; B: origin 08:30, X 09:12 -> D (Paris time, 2026-12-02)
+    paris = ZoneInfo("Europe/Paris")
+    at = lambda h, m: datetime(2026, 12, 2, h, m, tzinfo=paris).astimezone(UTC)  # noqa: E731
+    day = date(2026, 12, 2)
+    pair = pl.DataFrame({
+        "service_date": [day], "start_date": [day], "uic": ["87000002"], "trip": ["a"], "train": ["100"],
+        "category": ["Train TER"], "t": [at(9, 0)], "start_date_b": [day], "trip_b": ["b"],
+        "train_b": ["200"], "category_b": ["TGV INOUI"], "t_b": [at(9, 12)], "gap": [12.0], "held": [True],
+    })  # fmt: skip
+    firsts = pl.DataFrame({
+        "start_date": [day, day], "trip_id": ["a", "b"], "planned_dep": [at(7, 0), at(8, 30)],
+        "is_first": [True, True],
+    })  # fmt: skip
+    rates = {"station": {"87000002": 0.2}, "train_a": {}, "train_b": {"200": 0.1},
+             "cat_a": {"Train TER": 0.12}, "cat_b": {}}  # fmt: skip
+    py = pm.apply_rates(pm.with_basic_features(pair, firsts), rates).row(0, named=True)
+    tt = {
+        "date": "20261202",
+        "stations": ["87000001", "87000002", "87000004", "87000003"],
+        "cats": ["Train TER", "TGV INOUI"],
+        "trips": [
+            ["100", 0, [0, -1, 420, 1, 540, -1]],
+            ["200", 1, [3, -1, 510, 1, 551, 552, 2, 640, -1]],
+        ],
+    }
+    # one tree: busy station (rate > 0.15) -> raw 0 (p = 0.5), else raw -2; identity calibration
+    tree = {"f": 5, "t": 0.15, "d": True, "m": "None", "l": {"v": -2}, "r": {"v": 0}}
+    model = {"enabled": True, "features": pm.FEATURES, "gap_range": [5, 30], "rates": rates,
+             "trees": [tree], "calibration": {"x": [0, 1], "y": [0, 1]}}  # fmt: skip
+    out = node(
+        """const tl = plan.loadTimetable(input.tt);
+const [j] = plan.plan(tl, "87000001", "87000004", 400).filter((o) => o.legs.length === 2);
+const arrEpoch = tl.midnight + 60 * 540;
+const f = plan.planFeatures(input.model, j.legs[0], j.legs[1], 12, arrEpoch);
+const ctx = (m) => ({ feed: null, spec: null, rates: input.rates, plan: m, timetable: tl });
+const on = plan.assess(ctx(input.model), j, tl.midnight).connections[0];
+const off = plan.assess(ctx({ ...input.model, enabled: false }), j, tl.midnight).connections[0];
+const out = { f: input.features.map((k) => f[k]), on: [on.source, on.risk], off: [off.source, off.risk],
+  longGap: plan.planFeatures(input.model, j.legs[0], j.legs[1], 95, arrEpoch).gap };""",
+        tmp_path,
+        tt=tt,
+        model=model,
+        rates=RATES,
+        features=pm.FEATURES,
+    )
+    assert out["f"] == [py[k] for k in pm.FEATURES]  # same numbers in the browser and in Python
+    assert out["f"][:5] == [12.0, 9.0, 3, 120.0, 42.0]
+    assert out["on"] == ["model", 0.5]
+    assert out["off"] == ["history", 0.23]  # rate table: TER, 12 min
+    assert out["longGap"] == 30  # gaps beyond the training range are clamped
+
+
+@needs_node
 def test_live_run_matches_the_planned_day_not_just_the_train_number(tmp_path):
     out = node(
         """const t0 = plan.parisMidnight("20261202");
