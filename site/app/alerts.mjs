@@ -34,9 +34,20 @@ export function alertText(a) {
   return [generic ? "" : header, description].filter(Boolean).join(" — ");
 }
 
+/** The text the kinds are read from, as tc/learn/alert_features.py alert_text(): header +
+ *  description with HTML tags replaced by spaces, lower case. */
+export const kindText = (a) => `${a.header ?? ""} ${(a.description ?? "").replace(/<[^>]+>/g, " ")}`.toLowerCase();
+
 export function alertKind(a) {
-  const text = `${a.header ?? ""} ${a.description ?? ""}`.toLowerCase();
+  const text = kindText(a);
   return ALERT_KINDS.find((k) => k.rx.test(text)) ?? OTHER;
+}
+
+/** Largest "N min" of a delay alert ("des retards de 15 à 30 minutes" -> 30), at most 180. */
+export function announcedDelay(a, kind = alertKind(a).key) {
+  if (kind !== "retard") return null;
+  const numbers = [...kindText(a).matchAll(/(\d{1,3})\s?(?:minutes?|mn|min)\b/g)].map((m) => Number(m[1]));
+  return numbers.length ? Math.min(Math.max(...numbers), 180) : null;
 }
 
 const parisDay = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(epoch * 1000)).replaceAll("-", "");
@@ -48,7 +59,7 @@ export function indexAlerts(feed) {
     const start = a.periods.find((p) => p.start)?.start ?? feed.timestamp;
     const day = parisDay(start);
     const kind = alertKind(a);
-    const item = { id: a.id, kind: kind.key, label: kind.label, severe: kind.severe, text: alertText(a), start };
+    const item = { id: a.id, kind: kind.key, label: kind.label, severe: kind.severe, text: alertText(a), start, delayMin: announcedDelay(a, kind.key) };
     for (const train of new Set(a.tripIds.map(trainNumber).filter(Boolean))) {
       const key = `${train}|${day}`;
       if (!index.has(key)) index.set(key, []);

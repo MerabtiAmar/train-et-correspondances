@@ -28,6 +28,8 @@ import numpy as np
 import polars as pl
 
 from tc.learn import monitor
+from tc.learn.alert_features import FEATURES as ALERT_FEATURES
+from tc.learn.alert_features import alert_table, known_at
 from tc.learn.calibration import Isotonic
 from tc.learn.connections import TRANSFER_MIN, events, gap_baseline, pairs
 from tc.learn.connections_sameday import pair_state
@@ -42,7 +44,7 @@ FEATURES = [
     "minutes_to_arrival", "gap", "slack_now", "known_delay_a", "minutes_ahead_a",
     "skipped_so_far_a", "has_known_a", "known_delay_b", "minutes_ahead_b", "skipped_so_far_b",
     "has_known_b", "hour", "weekday",
-]  # fmt: skip
+] + ALERT_FEATURES  # fmt: skip
 PARAMS = {
     "objective": "binary", "learning_rate": 0.1, "num_leaves": 15, "min_data_in_leaf": 500,
     "lambda_l2": 1.0, "verbose": -1, "seed": 0, "num_threads": 0,
@@ -59,13 +61,34 @@ def download(dest: Path, repo: str, days: int = MAX_DAYS) -> None:
 
     files = HfApi().list_repo_files(repo, repo_type="dataset")
     reduced = sorted(f for f in files if f.startswith("reduced/") and f.endswith("day.parquet"))
+    alerts = sorted(f for f in files if f.startswith("alerts/") and f.endswith("day.parquet"))
     statics = sorted({f.split("/")[1] for f in files if f.startswith("static/date=")})
     latest = statics[-1]
     snapshot_download(
         repo, repo_type="dataset", local_dir=dest,
-        allow_patterns=[*reduced[-days:], *(f"static/{latest}/{t}.parquet" for t in
+        allow_patterns=[*reduced[-days:], *alerts[-days - 1:], *(f"static/{latest}/{t}.parquet" for t in
                         ("stops", "stop_times", "trips", "calendar_dates"))],
     )  # fmt: skip
+
+
+def load_alerts(root: Path, all_pairs: pl.DataFrame) -> pl.DataFrame:
+    """Archived alerts as (train, day) rows (tc.learn.alert_features); empty without archive."""
+    files = sorted(Path(root).glob("alerts/date=*/day.parquet"))
+    sd = all_pairs.schema["start_date"]
+    if not files:
+        empty = {"alert_id": pl.Utf8, "start_date": sd, "train": pl.Utf8, "kind": pl.Utf8,
+                 "delay_min": pl.Int64, "first_seen_ts": pl.Datetime("ms", "UTC"),
+                 "last_seen_ts": pl.Datetime("ms", "UTC")}  # fmt: skip
+        return pl.DataFrame(schema=empty)
+    return alert_table(pl.read_parquet(files), sd)
+
+
+def with_alerts(data: pl.DataFrame, alerts: pl.DataFrame) -> pl.DataFrame:
+    """Alert features of each question (pair_state output): alerts in the feed at T on A and B."""
+    if "t_ask" not in data.columns:
+        ahead = pl.duration(seconds=(pl.col("minutes_to_arrival") * 60).round().cast(pl.Int64))
+        data = data.with_columns((pl.col("t") - ahead).alias("t_ask"))
+    return known_at(data, alerts, "t_ask")
 
 
 def matrix(df: pl.DataFrame) -> np.ndarray:
@@ -155,6 +178,8 @@ def main() -> int:
     rng = np.random.default_rng(0)
     lead = rng.uniform(1, 60, all_pairs.height)
     data = pair_state(all_pairs, passed_stops(booking_horizon(table)), lead)
+    # SNCF alerts present in the feed at the question time, on train A and train B
+    data = with_alerts(data, load_alerts(args.data, all_pairs))
     # Drop partial service days at the edges (first collection evening, runs of the next day).
     per_day = data.group_by("service_date").len()
     full = per_day.filter(pl.col("len") >= 0.3 * per_day["len"].median())["service_date"]

@@ -303,7 +303,25 @@ export function busiestStations(feed, now, limit = 12, horizonMin = 60) {
   return counts.sort((a, b) => b[1] - a[1]).slice(0, limit);
 }
 
-export function connections(feed, trainA, uic, now, spec) {
+const OTHER_ALERT_KINDS = ["greve", "travaux", "car", "parcours", "incident"];
+
+/** Alert features of a connection (tc/learn/alert_features.py): alerts present in the live feed
+ *  on train A and on train B. `index`: indexAlerts() of alerts.mjs ("train|YYYYMMDD" -> alerts). */
+export function alertFeatures(index, trainA, dayA, trainB, dayB) {
+  const f = {};
+  for (const [side, train, day] of [["a", trainA, dayA], ["b", trainB, dayB]]) {
+    const list = index && train && day ? index.get(`${train}|${day}`) ?? [] : [];
+    const delays = list.map((x) => x.delayMin).filter((v) => v != null);
+    f[`alert_cancel_${side}`] = list.some((x) => x.kind === "suppression") ? 1 : 0;
+    f[`alert_delay_${side}`] = list.some((x) => x.kind === "retard") ? 1 : 0;
+    f[`alert_other_${side}`] = list.some((x) => OTHER_ALERT_KINDS.includes(x.kind)) ? 1 : 0;
+    f[`alert_any_${side}`] = list.length ? 1 : 0;
+    f[`alert_delay_min_${side}`] = delays.length ? Math.max(...delays) : null;
+  }
+  return f;
+}
+
+export function connections(feed, trainA, uic, now, spec, alerts = null) {
   const entries = prepare(feed).byUic.get(uic) ?? [];
   let best = null;
   for (const [run, k] of entries) {
@@ -335,6 +353,7 @@ export function connections(feed, trainA, uic, now, spec) {
       skipped_so_far_a: stateA.skippedSoFar, has_known_a: stateA.hasKnown ? 1 : 0,
       known_delay_b: stateB.knownDelay, minutes_ahead_b: stateB.minutesAhead,
       skipped_so_far_b: stateB.skippedSoFar, has_known_b: stateB.hasKnown ? 1 : 0, hour, weekday,
+      ...alertFeatures(alerts, a.train, a.startDate, b.train, b.startDate),
     };
     const certain = stopA.skipped ? "votre train ne s'arrête pas / est supprimé" : stopB.skipped ? "correspondance supprimée" : null;
     const p = certain ? { raw: 1, calibrated: 1 } : predict(spec, spec.features.map((f) => features[f]));

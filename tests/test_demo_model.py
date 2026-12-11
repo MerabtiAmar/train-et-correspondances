@@ -17,18 +17,20 @@ from google.transit import gtfs_realtime_pb2 as gtfs
 from helpers import feed, stop, trip_entity
 
 from tc.ingest.decode import decode_feed, header_timestamp
+from tc.ingest.parse_alerts import alert_rows
 from tc.ingest.parse_tu import trip_update_rows
 from tc.ingest.reduce import Reducer
 from tc.learn.calibration import Isotonic
 from tc.learn.connections import events, pairs
 from tc.learn.connections_sameday import pair_state
-from tc.learn.demo_model import FEATURES, export, predict_exported
+from tc.learn.demo_model import FEATURES, export, load_alerts, predict_exported, with_alerts
 from tc.learn.sameday import passed_stops
 from tc.learn.table import booking_horizon, build_table
-from tc.store.schema import TU_KEY, TU_SCHEMA, rows_to_table
+from tc.store.schema import ALERTS_KEY, ALERTS_SCHEMA, TU_KEY, TU_SCHEMA, rows_to_table
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = (ROOT / "site" / "app" / "core.mjs").as_uri()
+ALERTS_MODULE = (ROOT / "site" / "app" / "alerts.mjs").as_uri()
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node not installed")
 
@@ -124,6 +126,28 @@ def stop_point(uic):
     return f"StopPoint:OCETrain TER-{uic}"
 
 
+def alerts_feed(ts: int, alerts: list[tuple[str, str, int, str, str]]):
+    """GTFS-RT alerts: (id, trip id, period start, header, description)."""
+    msg = feed(ts)
+    for alert_id, trip_id, start, header, description in alerts:
+        ent = msg.entity.add()
+        ent.id = alert_id
+        ent.alert.active_period.add().start = start
+        ent.alert.informed_entity.add().trip.trip_id = trip_id
+        for field, text in (("header_text", header), ("description_text", description)):
+            tr = getattr(ent.alert, field).translation.add()
+            tr.text, tr.language = text, "fr"
+    return msg
+
+
+def archive(root, kind: str, rows, key, schema) -> None:
+    reducer = Reducer(key)
+    reducer.add_snapshot(rows)
+    day = root / kind / "date=2026-11-25" / "day.parquet"
+    day.parent.mkdir(parents=True)
+    pq.write_table(rows_to_table(reducer.rows(), schema), day)
+
+
 @needs_node
 def test_js_connection_features_match_the_python_pipeline(tmp_path):
     t8 = int(datetime(2026, 11, 25, 8, 0, tzinfo=UTC).timestamp())
@@ -139,24 +163,36 @@ def test_js_connection_features_match_the_python_pipeline(tmp_path):
         stop(stop_point("87000009"), 2, a_delay=0, a_time=t8 + 100 * m),
     ])  # fmt: skip
 
+    # Alerts in the feed at the question time (08:30 UTC): a delay on A, works and an
+    # information on B; an alert on A for another day must not count.
+    asked = t8 + 30 * m
+    al = alerts_feed(asked, [
+        ("1", TA.split(":")[0], t8, "Retard", "<p>Ce train circule avec un retard de 15 à 25 minutes.</p>"),
+        ("2", TB.split(":")[0], t8, "Plus d'information :", "<p>En raison de travaux, votre train est modifié.</p>"),
+        ("3", TB.split(":")[0], t8, "Information", "<p>Composition réduite.</p>"),
+        ("4", TA.split(":")[0], t8 + 2 * 86400, "Suppression", "<p>Votre train ne circule pas.</p>"),
+    ])  # fmt: skip
+
     # Python: the real pipeline (parser -> reducer -> archive file -> learning table -> pairs)
-    reducer = Reducer(TU_KEY)
-    reducer.add_snapshot(trip_update_rows(msg, msg.header.timestamp))
-    day = tmp_path / "data" / "reduced" / "date=2026-11-25" / "day.parquet"
-    day.parent.mkdir(parents=True)
-    pq.write_table(rows_to_table(reducer.rows(), TU_SCHEMA), day)
-    table, _ = build_table(tmp_path / "data")
+    data = tmp_path / "data"
+    archive(data, "reduced", trip_update_rows(msg, msg.header.timestamp), TU_KEY, TU_SCHEMA)
+    archive(data, "alerts", alert_rows(al, asked), ALERTS_KEY, ALERTS_SCHEMA)
+    table, _ = build_table(data)
     arr, dep = events(table)
     p = pairs(arr, dep)
     assert p.select("trip", "trip_b", "gap").rows() == [(TA, TB, 10.0)]
-    py = pair_state(p, passed_stops(booking_horizon(table)), 30).row(0, named=True)
+    state = pair_state(p, passed_stops(booking_horizon(table)), 30)
+    py = with_alerts(state, load_alerts(data, p)).row(0, named=True)
 
     # JS: the same feed, asked 30 min before A's planned arrival (09:00 UTC -> 08:30)
     out = run_node(
         """const f = core.decodeFeed(Uint8Array.from(input.bytes));
-const r = core.connections(f, "100", "87000002", input.now, input.spec);
+const { indexAlerts } = await import(input.alertsModule);
+const alerts = indexAlerts(core.decodeFeed(Uint8Array.from(input.alerts)));
+const r = core.connections(f, "100", "87000002", input.now, input.spec, alerts);
 const out = { features: r.connections.map((c) => c.features), trains: r.connections.map((c) => c.train) };""",
-        {"bytes": list(msg.SerializeToString()), "now": t8 + 30 * m,
+        {"bytes": list(msg.SerializeToString()), "now": asked,
+         "alerts": list(al.SerializeToString()), "alertsModule": ALERTS_MODULE,
          "spec": {"transfer_min": 3, "features": FEATURES, "trees": [], "calibration": {"x": [0, 1], "y": [0, 1]}}},
         tmp_path,
     )  # fmt: skip
@@ -169,6 +205,20 @@ const out = { features: r.connections.map((c) => c.features), trains: r.connecti
         assert (got is None and want is None) or got == pytest.approx(want), f
     assert js["known_delay_a"] == 7.0 and js["slack_now"] == pytest.approx(0.0)
     assert js["has_known_b"] == 0 and js["hour"] == pytest.approx(10.0) and js["weekday"] == 3
+    assert [js[f"alert_{k}_a"] for k in ("cancel", "delay", "other", "any", "delay_min")] == [
+        0,
+        1,
+        0,
+        1,
+        25,
+    ]
+    assert [js[f"alert_{k}_b"] for k in ("cancel", "delay", "other", "any", "delay_min")] == [
+        0,
+        0,
+        1,
+        1,
+        None,
+    ]
 
 
 @needs_node

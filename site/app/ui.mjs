@@ -495,12 +495,13 @@ async function highlights() {
   show("live", el("p", { class: "muted" }, "Calcul…"));
   try {
     const feed = await loadFeed();
+    const alerts = await loadAlerts().catch(() => null);
     const now = nowS();
     const found = [];
     for (const [uic] of busiestStations(feed, now, 15)) {
       for (const a of arrivalsAt(feed, uic, now, 45)) {
         if (a.cancelled || !a.state.hasKnown || a.plannedArr < now + 300) continue;
-        for (const c of connections(feed, a.train, uic, now, state.spec)?.connections ?? []) if (!c.certain) found.push({ uic, a, c });
+        for (const c of connections(feed, a.train, uic, now, state.spec, alerts)?.connections ?? []) if (!c.certain) found.push({ uic, a, c });
       }
     }
     found.sort((x, y) => y.c.risk - x.c.risk);

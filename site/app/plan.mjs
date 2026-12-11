@@ -1,7 +1,7 @@
 // Journey planning on the planned timetable (geo/timetable-*.json), with live overlay and the
 // risk of each connection. No DOM: shared by ui.mjs and the tests.
 import { CANCEL_MISS, tripAlerts } from "./alerts.mjs";
-import { parisClock, predict, prepare, runState } from "./core.mjs";
+import { alertFeatures, parisClock, predict, prepare, runState } from "./core.mjs";
 
 export const MIN_GAP = 5; // minutes, as in training
 const WINDOW_MIN = 240; // first departures considered after the requested time
@@ -428,9 +428,11 @@ export function liveRun(feed, train, uic, expected, now) {
  *  the risk to at least CANCEL_MISS. */
 export function connectionRisk(ctx, legA, legB, now) {
   const out = baseConnectionRisk(ctx, legA, legB, now);
-  // an SNCF alert announcing train A or B cancelled: 2 connections in 3 are missed then
+  // an SNCF alert announcing train A or B cancelled: 2 connections in 3 are missed then. The
+  // same-day model learnt the alerts itself (alert_* features): its answer stands.
+  const learnt = out.source === "live" && ctx.spec?.features?.includes("alert_cancel_a");
   const cancelled = [legA.trip, legB.trip].some((t) => tripAlerts(ctx.alerts, t).some((a) => a.kind === "suppression"));
-  if (cancelled && !out.certain && out.risk < CANCEL_MISS) return { ...out, source: "alert", risk: CANCEL_MISS };
+  if (cancelled && !learnt && !out.certain && out.risk < CANCEL_MISS) return { ...out, source: "alert", risk: CANCEL_MISS };
   return out;
 }
 
@@ -462,6 +464,7 @@ function baseConnectionRisk(ctx, legA, legB, now) {
       known_delay_a: sa.knownDelay, minutes_ahead_a: sa.minutesAhead, skipped_so_far_a: sa.skippedSoFar,
       has_known_a: sa.hasKnown ? 1 : 0, known_delay_b: sb.knownDelay, minutes_ahead_b: sb.minutesAhead,
       skipped_so_far_b: sb.skippedSoFar, has_known_b: sb.hasKnown ? 1 : 0, hour, weekday,
+      ...alertFeatures(ctx.alerts, a.train, a.day, b.train, b.day),
     };
     return { ...out, source: "live", risk: predict(spec, spec.features.map((k) => f[k])).calibrated };
   }

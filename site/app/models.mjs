@@ -262,7 +262,7 @@ function render() {
     card("Jour même (moins d'1 h avant)", el("span", { class: "pill ok" }, "En ligne"),
       signed(live["1-15 min"]?.brier_gain_vs_margin_rule), "d'erreur en moins que la règle de la marge, à 1-15 min (relatif)",
       Object.entries(live).map(([k, v]) => [`À ${k.replace(" min", " min")}`, `${signed(v.brier_gain_vs_margin_rule)} · écart ${pts(v.ece)} · AUC ${auc(v.auc)}`]),
-      "Comparé à la règle de la marge (part ratée pour la même marge). Utilise les retards en direct."),
+      "Comparé à la règle de la marge (part ratée pour la même marge). Utilise les retards en direct et, depuis le 12/12, les alertes SNCF."),
     day ? card(`Contrôle du ${dayLabel(day.day)}`, el("span", { class: "pill neutral" }, "jour jamais vu"),
       pct(day.missed_rate), "des correspondances ratées",
       [

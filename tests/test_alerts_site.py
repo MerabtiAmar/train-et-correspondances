@@ -81,3 +81,61 @@ const out = { none: [risk(null).source, risk(null).risk], cancel: [risk(alert("s
     assert out["none"] == ["history", 0.23]
     assert out["cancel"] == ["alert", out["cancelMiss"]] and out["cancelMiss"] == 0.68
     assert out["delay"] == ["history", 0.23]  # other kinds are shown, not used in the risk
+
+
+@needs_node
+def test_browser_reads_kinds_and_delays_like_the_training(tmp_path):
+    import polars as pl
+
+    from tc.ingest.reduce import Reducer
+    from tc.learn.alert_features import alert_table
+    from tc.store.schema import ALERTS_KEY, ALERTS_SCHEMA, rows_to_table
+
+    msg = gtfs_realtime_pb2.FeedMessage()
+    msg.ParseFromString(FIXTURE.read_bytes())
+    reducer = Reducer(ALERTS_KEY)
+    reducer.add_snapshot(alert_rows(msg, msg.header.timestamp))
+    table = alert_table(pl.from_arrow(rows_to_table(reducer.rows(), ALERTS_SCHEMA)))
+    py = sorted(table.select("train", "start_date", "alert_id", "kind", "delay_min").rows())
+    out = run_node(
+        f'import {{ decodeFeed }} from "{CORE}";\nimport {{ indexAlerts }} from "{ALERTS}";\n'
+        "const index = indexAlerts(decodeFeed(readFileSync(input.path)));\n"
+        "const out = [...index].flatMap(([key, items]) => items.map((a) => [...key.split('|'), a.id, a.kind, a.delayMin]));",
+        {"path": str(FIXTURE)},
+        tmp_path,
+    )
+    js = sorted(tuple(r) for r in out)
+    assert len(py) > 100
+    assert js == py
+    kinds = {k for *_, k, _ in py}
+    assert {"suppression", "retard"} <= kinds
+
+
+def test_an_alert_seen_across_midnight_counts_in_both_archive_days():
+    from datetime import UTC, datetime
+
+    import polars as pl
+
+    from tc.learn.alert_features import alert_table, known_at
+
+    def ts(day, hour):
+        return datetime(2026, 12, day, hour, tzinfo=UTC)
+
+    version = {
+        "alert_id": "9", "header_text": "Retard", "description_text": "Retard de 20 min.",
+        "active_periods": [{"start": ts(1, 21), "end": None}],
+        "informed_entities": [{"trip_id": "OCESN100F", "route_id": None, "stop_id": None}] * 2,
+    }  # fmt: skip
+    alerts = pl.DataFrame([
+        {**version, "first_seen_ts": ts(1, 21), "last_seen_ts": ts(1, 22)},  # archive of day 1
+        {**version, "first_seen_ts": ts(1, 23), "last_seen_ts": ts(2, 1)},  # archive of day 2
+    ])  # fmt: skip
+    table = alert_table(alerts)
+    assert table.height == 2  # one row per archive day, the repeated entity counted once
+    asked = [ts(1, 21), ts(2, 0), ts(2, 3)]
+    pairs = pl.DataFrame({"train": ["100"] * 3, "start_date": ["20261201"] * 3, "train_b": ["7"] * 3,
+                          "start_date_b": ["20261201"] * 3, "t_ask": asked})  # fmt: skip
+    out = known_at(pairs, table, "t_ask")
+    assert out["alert_delay_a"].to_list() == [1.0, 1.0, 0.0]
+    assert out["alert_delay_min_a"].to_list() == [20.0, 20.0, None]
+    assert out["alert_any_b"].to_list() == [0.0, 0.0, 0.0]
