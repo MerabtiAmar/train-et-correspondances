@@ -68,3 +68,14 @@ def test_reliability_bins():
     q = np.array([0.01, 0.015, 0.09, 0.095, 0.5])
     y = np.array([0.0, 0.0, 1.0, 0.0, 1.0])
     assert monitor.reliability(q, y) == [[2, 0.0125, 0.0], [2, 0.0925, 0.5], [1, 0.5, 1.0]]
+
+
+def test_lists_are_spread_into_replace_children():
+    """replaceChildren(a, list) prints '[object HTMLDivElement],...' (it happened in a tooltip):
+    a mapped list must be spread."""
+    import re
+
+    for script in ("models.mjs", "ui.mjs"):
+        code = (ROOT / "site" / "app" / script).read_text(encoding="utf-8")
+        bad = re.findall(r"replaceChildren\((?:[^()]|\([^()]*\))*?(?<!\.\.\.)\b[\w.]+\.map\(", code)
+        assert not bad, f"{script}: {bad}"

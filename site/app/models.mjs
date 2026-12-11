@@ -125,7 +125,7 @@ function lineChart({ labels, titles, series, fmt, yMin, yMax, height = 210, note
       guide.setAttribute("x1", x(i));
       guide.setAttribute("x2", x(i));
       guide.setAttribute("visibility", "visible");
-      tip.replaceChildren(el("strong", {}, titles[i]), shown.map((s) =>
+      tip.replaceChildren(el("strong", {}, titles[i]), ...shown.map((s) =>
         el("div", {}, el("span", { class: `swatch${s.dash ? " dashed" : ""}`, style: `--c:${s.color}` }), `${s.name} : `, el("b", {}, s.values[i] == null ? "–" : fmt(s.values[i])))));
       tip.hidden = false;
       const left = x(i) > w / 2;
@@ -281,12 +281,12 @@ function render() {
       { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => e.plan?.ece), marker: published },
       { name: "Taux simple", color: COLORS.table, values: dv((e) => e.rate_table?.ece), dash: true },
       { name: "Modèle jour même", color: COLORS.live, values: dv((e) => e.live?.ece) },
-    ] })),
+    ], note: "Pour chaque jour, de combien de points le risque annoncé s'écartait en moyenne de la réalité (par tranche de risque). 0 = parfait ; sous 2 points, c'est bon." })),
     panel("Classement AUC (plus haut = mieux)", lineChart({ labels: dl, titles: dt, fmt: (v) => auc(v), series: [
       { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => e.plan?.auc), marker: published },
       { name: "Taux simple", color: COLORS.table, values: dv((e) => e.rate_table?.auc), dash: true },
       { name: "Modèle jour même", color: COLORS.live, values: dv((e) => e.live?.auc) },
-    ] })),
+    ], note: "Capacité à mettre en tête les correspondances qui seront vraiment ratées. 0,5 = au hasard, 1 = parfait. L'écart entre le vert et l'orange est ce qu'apportent la gare, les trains et l'heure." })),
   ] : [el("p", { class: "muted" }, "Pas encore de jour contrôlé.")];
 
   const pickDay = state.days.find((e) => e.day === state.day) ?? day;
@@ -309,15 +309,15 @@ function render() {
     panel("Avant réservation : écart de calibration", lineChart({ labels: rl, titles: rt, fmt: (v) => pts(v), yMin: 0, series: [
       { name: "Écart de calibration du modèle", color: COLORS.plan, values: rv((r) => r.plan?.ece), marker: pub },
       { name: "Écart du taux simple", color: COLORS.table, values: rv((r) => r.plan?.ece_rate_table), dash: true },
-    ] })),
+    ], note: "Calibration mesurée au réentraînement, sur les mêmes 4 jours mis de côté. Le garde-fou compare ces deux courbes : le modèle n'est publié que s'il est sous 2 points ou pas plus haut que le taux simple." })),
     panel("Jour même : gain de précision vs règle de la marge", lineChart({ labels: rl, titles: rt, fmt: (v) => signed(v, 0), series: [
       { name: "1-15 min avant", color: COLORS.live, values: rv((r) => r.live?.by_question_time?.["1-15 min"]?.brier_gain_vs_margin_rule) },
       { name: "16-30 min", color: COLORS.live2, values: rv((r) => r.live?.by_question_time?.["16-30 min"]?.brier_gain_vs_margin_rule) },
       { name: "31-60 min", color: COLORS.live3, values: rv((r) => r.live?.by_question_time?.["31-60 min"]?.brier_gain_vs_margin_rule) },
-    ] })),
+    ], note: "Combien le modèle jour même se trompe moins que la règle de la marge, selon le temps restant avant la correspondance. Plus on est proche, plus les retards en direct en disent long." })),
     panel("Données d'entraînement", lineChart({ labels: rl, titles: rt, fmt: (v) => `${num(v / 1e6, 1)} M`, yMin: 0, series: [
       { name: "Correspondances utilisées", color: COLORS.observed, values: rv((r) => r.pairs) },
-    ] })),
+    ], note: "Nombre de correspondances observées utilisées à chaque entraînement : il grandit jusqu'à 28 jours de données, puis se stabilise (les plus vieux jours sortent)." })),
   ];
 
   const table = el("div", { class: "scroll" }, el("table", {},
