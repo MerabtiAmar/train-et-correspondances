@@ -49,7 +49,7 @@ const doc = {
 const off = startAnalytics(doc, "");
 const first = startAnalytics(doc, "abc123");
 const again = startAnalytics(doc, "abc123");
-const out = { off, token: ANALYTICS_TOKEN, beacon: BEACON, src: first.src, defer: first.defer,
+const out = { off, token: ANALYTICS_TOKEN, beacon: BEACON, src: first.src, type: first.type,
   config: JSON.parse(first.attrs["data-cf-beacon"]), again, added: added.length,
   noDoc: startAnalytics(undefined, "x") };""",
         {},
@@ -57,5 +57,5 @@ const out = { off, token: ANALYTICS_TOKEN, beacon: BEACON, src: first.src, defer
     )
     assert out["off"] is None and out["again"] is None and out["noDoc"] is None
     assert out["src"] == out["beacon"] == "https://static.cloudflareinsights.com/beacon.min.js"
-    assert out["defer"] is True and out["config"] == {"token": "abc123"} and out["added"] == 1
+    assert out["type"] == "module" and out["config"] == {"token": "abc123"} and out["added"] == 1
     assert re.fullmatch(r"[0-9A-Za-z]{16,64}|", out["token"])  # off, or the dashboard token
