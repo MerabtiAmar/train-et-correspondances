@@ -6,8 +6,11 @@
 name: nightly-model
 
 on:
+  # GitHub starts scheduled runs late under load (from 04:26 to 18:24 UTC in early December 2026,
+  # for 03:15): an unusual minute, and a second slot that does nothing when today's run is done.
   schedule:
-    - cron: "15 3 * * *" # 04:15 Paris in winter, after the collector's 03:00 upload
+    - cron: "41 3 * * *" # 04:41 Paris in winter, after the collector's 03:00 upload
+    - cron: "17 10 * * *" # backup
   workflow_dispatch: {}
   push: # run once whenever this file changes, to check it end to end
     branches: [main]
@@ -28,29 +31,45 @@ jobs:
       HF_REPO: AmarMerabti/train-correspondances-gtfs-rt
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50 # to see whether today's nightly commit is already there
+
+      - name: Already published today?
+        id: done
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && git log --format=%s | grep -qx "Nightly model $(date -u +%F)"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "today's nightly run is already published: nothing to do"
+          fi
 
       - uses: astral-sh/setup-uv@v6
+        if: steps.done.outputs.skip != 'true'
         with:
           version: "0.12.18"
 
       - name: Install (dev group with polars, lightgbm, pytest)
+        if: steps.done.outputs.skip != 'true'
         run: uv sync --frozen
 
       - name: Tests (Python and JS parity)
+        if: steps.done.outputs.skip != 'true'
         run: uv run pytest -q
 
       - name: Train and export the model
+        if: steps.done.outputs.skip != 'true'
         run: >
           uv run python -m tc.learn.demo_model --download --repo "$HF_REPO"
           --data "$RUNNER_TEMP/hf" --out site
 
       - name: Ile-de-France crossing times (IDFM GTFS, Licence Mobilites)
+        if: steps.done.outputs.skip != 'true'
         continue-on-error: true # keep the site working (rough rule) if IDFM is unavailable
         run: >
           uv run python -m tc.learn.idf_crossings --download
           --gtfs "$RUNNER_TEMP/idfm/IDFM-gtfs.zip" --site site
 
       - name: Publish if changed
+        if: steps.done.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

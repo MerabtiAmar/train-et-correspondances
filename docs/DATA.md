@@ -126,6 +126,11 @@ hours = 24 characters, code - 35 = minutes, `!` = not offered (3 min between str
 station -> hub times come from a reverse scan on arrivals every 5 min).
 Source: IDFM GTFS (Licence Mobilités, not ODbL): the files keep that licence and attribution.
 
+`site/model/monitoring.json` (nightly, `tc.learn.monitor`): each day the published models never saw,
+scored before they are replaced: `{"entries": [{"day", "pairs", "missed_rate", "rate_table": {predicted,
+brier, ece, auc}, "plan": {enabled, predicted, brier, ece, auc, brier_gain_vs_table}, "live": {pairs,
+predicted, brier, ece, auc}}]}` (last 120 days; `predicted` = mean predicted risk).
+
 ## State files (`data/.state/`, never uploaded)
 
 `heartbeat.json` (read by `tc.health`), `uploaded.json` (path → size of every file confirmed on the Hub;

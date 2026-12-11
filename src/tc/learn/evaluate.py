@@ -126,11 +126,14 @@ def day_groups(train: pl.DataFrame, n: int = CALIBRATION_GROUPS) -> np.ndarray:
     return train["service_date"].replace_strict(group_of, return_dtype=pl.Int32).to_numpy()
 
 
-def fit_isotonic(scores: np.ndarray, outcomes: np.ndarray, seed: int = 0) -> Isotonic:
+def fit_isotonic(
+    scores: np.ndarray, outcomes: np.ndarray, seed: int = 0, weights: np.ndarray | None = None
+) -> Isotonic:
     if len(scores) > ISOTONIC_SAMPLE:
         keep = np.random.default_rng(seed).choice(len(scores), ISOTONIC_SAMPLE, replace=False)
         scores, outcomes = scores[keep], outcomes[keep]
-    return Isotonic().fit(scores, outcomes)
+        weights = None if weights is None else weights[keep]
+    return Isotonic().fit(scores, outcomes, weights)
 
 
 def fit_with_calibration(

@@ -18,6 +18,7 @@ from pathlib import Path
 import polars as pl
 
 from tc.learn.connections import GAP_MAX, GAP_MIN
+from tc.learn.recency import HALF_LIFE_DAYS, recency_weights
 
 TRAIN_RE = r"^OCE[A-Z]+?(\d+)"
 CAT_RE = r"^StopPoint:OCE(.*)-\d{8}$"
@@ -98,13 +99,24 @@ def timetable(static: Path, day: date) -> dict:
     return {"date": day.strftime("%Y%m%d"), "stations": uics, "cats": cats, "trips": rows}
 
 
-def connection_rates(all_pairs: pl.DataFrame, alpha: float = 50.0) -> dict:
-    """Miss rate per (arriving category, planned gap in minutes), shrunk to the gap's rate."""
-    p = all_pairs.with_columns(pl.col("gap").round().cast(pl.Int32).alias("g"))
-    overall = p.group_by("g").agg((~pl.col("held")).mean().alias("rate"))
-    per = p.group_by("category", "g").agg((~pl.col("held")).sum().alias("m"), pl.len().alias("n"))
+def connection_rates(
+    all_pairs: pl.DataFrame, alpha: float = 50.0, half_life: float | None = HALF_LIFE_DAYS
+) -> dict:
+    """Miss rate per (arriving category, planned gap in minutes), shrunk to the gap's rate;
+    recent days weigh more (tc.learn.recency)."""
+    p = all_pairs.with_columns(
+        pl.col("gap").round().cast(pl.Int32).alias("g"),
+        pl.Series("_w", recency_weights(all_pairs, half_life)),
+        (~pl.col("held")).cast(pl.Float64).alias("_miss"),
+    )
+    weighted = ((pl.col("_miss") * pl.col("_w")).sum() / pl.col("_w").sum()).alias("rate")
+    overall = p.group_by("g").agg(weighted)
+    per = p.group_by("category", "g").agg(
+        (pl.col("_miss") * pl.col("_w")).sum().alias("m"), pl.col("_w").sum().alias("w"),
+        pl.len().alias("n"),
+    )  # fmt: skip
     per = per.join(overall, on="g").with_columns(
-        ((pl.col("m") + alpha * pl.col("rate")) / (pl.col("n") + alpha)).round(4).alias("r")
+        ((pl.col("m") + alpha * pl.col("rate")) / (pl.col("w") + alpha)).round(4).alias("r")
     )
     gaps = list(range(GAP_MIN, GAP_MAX + 1))
     base = dict(zip(overall["g"].to_list(), overall["rate"].round(4).to_list(), strict=True))

@@ -7,6 +7,7 @@ which mirrors them). Each training pair gets a random question time 1-60 min bef
 planned arrival. Exports:
 - <out>/model/connection.json: trees, isotonic calibration, held-out metrics;
 - <out>/model/plan.json: booking-time connection model (tc.learn.plan_model), with its gate;
+- <out>/model/monitoring.json: yesterday's models scored on the days they never saw (monitor);
 - <out>/geo/*, <out>/model/connection_rates.json: see tc.learn.site_data.
 Metrics come from a model trained without the last TEST_DAYS days and scored on them; the
 exported model is then retrained on every day.
@@ -25,12 +26,13 @@ import lightgbm as lgb
 import numpy as np
 import polars as pl
 
+from tc.learn import monitor
 from tc.learn.calibration import Isotonic
 from tc.learn.connections import TRANSFER_MIN, events, gap_baseline, pairs
 from tc.learn.connections_sameday import pair_state
 from tc.learn.evaluate import CALIBRATION_GROUPS, day_groups, fit_isotonic
 from tc.learn.metrics import auc, brier, ece
-from tc.learn.plan_model import passes_gate, train_and_export
+from tc.learn.plan_model import passes_gate, train_and_export, with_basic_features
 from tc.learn.sameday import passed_stops
 from tc.learn.site_data import write_all
 from tc.learn.table import booking_horizon, build_table
@@ -157,6 +159,14 @@ def main() -> int:
     full = per_day.filter(pl.col("len") >= 0.3 * per_day["len"].median())["service_date"]
     data = data.filter(pl.col("service_date").is_in(full.implode()))
     days = sorted(data["service_date"].unique().to_list())
+    # score yesterday's published models on the days they never saw, before replacing them
+    plan_data = with_basic_features(all_pairs, table).filter(pl.col("service_date").is_in(days))
+    checked = monitor.check(args.out / "model", plan_data, data)
+    monitor.record(args.out / "model", checked)
+    for e in checked:
+        print(
+            f"monitor {e['day']}: missed {e['missed_rate']}, plan {e['plan']}, table {e['rate_table']}"
+        )
     test_days = days[-TEST_DAYS:]
     train, test = (
         data.filter(~pl.col("service_date").is_in(test_days)),

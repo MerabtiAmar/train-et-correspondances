@@ -485,6 +485,22 @@ async function highlights() {
 
 // ---- init ----------------------------------------------------------------------------------
 
+/** "Contrôle d'hier" in "Comment c'est calculé": what the site predicted on a day its models never
+ *  saw vs what happened (model/monitoring.json, written by the nightly job). */
+function showQuality(doc) {
+  const days = doc?.entries ?? [];
+  if (!days.length) return;
+  const served = (e) => (e.plan.enabled ? e.plan.predicted : e.rate_table.predicted); // what the site showed
+  const pct = (x) => `${(100 * x).toFixed(1).replace(".", ",")} %`;
+  const last = days[days.length - 1];
+  const week = days.slice(-7);
+  const mean = (f) => week.reduce((a, e) => a + f(e), 0) / week.length;
+  const [, m, d] = last.day.split("-");
+  $("quality").hidden = false;
+  $("quality").textContent = `Contrôle quotidien, sur des jours que les modèles n'avaient pas vus : le ${d}/${m}, ${pct(last.missed_rate)} des correspondances ont été ratées, le site en prévoyait ${pct(served(last))} en moyenne`
+    + (week.length > 1 ? ` ; sur les ${week.length} derniers jours, ${pct(mean((e) => e.missed_rate))} ratées pour ${pct(mean(served))} prévues.` : ".");
+}
+
 async function init() {
   stationField("from");
   stationField("to");
@@ -517,6 +533,7 @@ async function init() {
   $("trip-form").addEventListener("submit", search);
   $("live-open").addEventListener("toggle", (e) => { if (e.target.open) highlights(); });
   try {
+    fetch("model/monitoring.json").then((r) => (r.ok ? r.json() : null), () => null).then(showQuality);
     const [spec, rates, plan, stations, tt, idf] = await Promise.all([
       fetch("model/connection.json").then((r) => r.json()),
       fetch("model/connection_rates.json").then((r) => r.json()),

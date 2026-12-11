@@ -13,7 +13,7 @@ Isotonic calibration is cross-fitted (ADR 0007). `site/model/plan.json` carries 
 calibration and the rate tables; `site/app/plan.mjs` (`planFeatures`, `planRisk`) mirrors the
 features (parity tested against Python).
 
-Gate: the nightly job scores the last 4 days with a model that never saw them; the model is
+Gate (amended by ADR 0012): the nightly job scores the last 4 days with a model that never saw them; the model is
 published `enabled` only if it beats the rate table by >= 1 % of Brier and its ECE is <= 2 points.
 Otherwise the site keeps the rate table. The live model (within 60 min) is unchanged.
 

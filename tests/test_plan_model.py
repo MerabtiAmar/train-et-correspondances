@@ -59,7 +59,8 @@ def test_rates_are_smoothed_need_enough_connections_and_skip_the_own_day():
         *(pl.lit("t").alias(c) for c in ("train", "train_b", "category", "category_b"))
     )
     tables = pm.rate_tables(df, prior=0.1)
-    assert tables["station"]["X"] == round((40 + 50 * 0.1) / (120 + 50), 3)
+    w17, w18, w19 = 0.5 ** (2 / 7), 0.5 ** (1 / 7), 1.0  # recency: half weight a week back
+    assert tables["station"]["X"] == round((40 * w17 + 50 * 0.1) / (40 * (w17 + w18 + w19) + 50), 3)
     assert "Y" not in tables["station"]  # 15 connections < MIN_N
     enc = pm.out_of_fold(df)
     first_day = enc.filter((pl.col("service_date") == date(2026, 11, 17)) & (pl.col("uic") == "X"))
@@ -75,10 +76,24 @@ def test_table_risk_matches_the_sites_rate_lookup():
     assert pm.table_risk(rates, df).tolist() == [0.5, 0.1, 0.1, 0.5]  # rounded, clamped gaps
 
 
-def test_gate():
-    assert pm.passes_gate({"brier_gain": 0.012, "ece": 0.015})
-    assert not pm.passes_gate({"brier_gain": 0.005, "ece": 0.015})
-    assert not pm.passes_gate({"brier_gain": 0.05, "ece": 0.03})
+def test_gate_compares_with_the_rate_table_the_site_would_show():
+    gate = lambda gain, e, e_table: pm.passes_gate(  # noqa: E731
+        {"brier_gain": gain, "ece": e, "ece_rate_table": e_table}
+    )
+    assert gate(0.012, 0.015, 0.012)
+    assert gate(0.02, 0.035, 0.034)  # both off by 3-4 points (drift): the model is still better
+    assert not gate(0.002, 0.015, 0.03)  # not more accurate than the table
+    assert not gate(0.05, 0.03, 0.02)  # worse calibrated than the table
+    assert not gate(0.05, 0.055, 0.07)  # never published off by more than 5 points
+
+
+def test_recency_weights_halve_every_week():
+    from tc.learn.recency import recency_weights
+
+    days = [date(2026, 12, 10), date(2026, 12, 3), date(2026, 11, 26)]
+    w = recency_weights(pl.DataFrame({"service_date": days}))
+    assert np.allclose(w, [1.0, 0.5, 0.25])
+    assert np.allclose(recency_weights(pl.DataFrame({"service_date": days}), None), 1.0)
 
 
 def test_train_and_export_learns_the_station_and_writes_the_gated_model(tmp_path, monkeypatch):
