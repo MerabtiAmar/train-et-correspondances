@@ -13,8 +13,9 @@ back on a table no better calibrated and less accurate (the model won on Brier 8
 - Recency weights (`tc.learn.recency`, half-life 7 days) in the booking-time model's trees,
   isotonic calibration and station/train/category rates, and in the rate table
   (`site_data.connection_rates`).
-- Gate: published if Brier >= 0.5 % better than the rate table, ECE <= table's ECE + 0.5 pt and
-  ECE <= 5 pt.
+- Gate: published if Brier >= 0.5 % better than the rate table and ECE <= max(2 pt, table's
+  ECE + 0.5 pt), never above 5 pt. (First run of the relative bound alone refused ECE 0.8 pt
+  against a table at 0.3 pt on 12-11: both well calibrated.)
 - `tc.learn.monitor`: before retraining, the nightly job scores the models published the night
   before on each day they never saw; history in `site/model/monitoring.json` (120 days), GitHub
   job summary, one line on the site ("Comment c'est calculé").

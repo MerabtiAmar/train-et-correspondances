@@ -83,7 +83,8 @@ def test_gate_compares_with_the_rate_table_the_site_would_show():
     assert gate(0.012, 0.015, 0.012)
     assert gate(0.02, 0.035, 0.034)  # both off by 3-4 points (drift): the model is still better
     assert not gate(0.002, 0.015, 0.03)  # not more accurate than the table
-    assert not gate(0.05, 0.03, 0.02)  # worse calibrated than the table
+    assert not gate(0.05, 0.03, 0.02)  # worse calibrated than the table, and over 2 points
+    assert gate(0.025, 0.008, 0.003)  # well calibrated: the table being even closer is noise
     assert not gate(0.05, 0.055, 0.07)  # never published off by more than 5 points
 
 

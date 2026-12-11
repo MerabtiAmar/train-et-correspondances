@@ -57,10 +57,12 @@ PARAMS = {
 }  # fmt: skip
 ROUNDS = 80  # compact (95 KB of trees) and better on held-out days than 300 x 31 leaves
 TEST_DAYS = 4
-# Gate, on the held-out days: more accurate than the rate table the site would show instead, no
-# worse calibrated than it, and never off by more than 5 points. (An absolute 2-point bound kept
-# the model off from 2026-12-03 to 12-10 while the table itself was off by 2-4 points.)
+# Gate, on the held-out days: more accurate than the rate table the site would show instead, and
+# calibrated either well (within 2 points) or no worse than that table, never off by more than 5
+# points. (The 2-point bound alone kept the model off from 2026-12-03 to 12-10 while the table
+# itself was off by 2-4 points; the relative bound alone refused 0.8 pt against 0.3 pt.)
 GATE_BRIER_GAIN = 0.005
+GATE_ECE_GOOD = 0.02
 GATE_ECE_MARGIN = 0.005
 GATE_ECE_MAX = 0.05
 
@@ -193,7 +195,7 @@ def held_out(data: pl.DataFrame, features: list[str] = FEATURES) -> dict:
 
 
 def passes_gate(metrics: dict) -> bool:
-    ece_limit = min(metrics["ece_rate_table"] + GATE_ECE_MARGIN, GATE_ECE_MAX)
+    ece_limit = min(max(GATE_ECE_GOOD, metrics["ece_rate_table"] + GATE_ECE_MARGIN), GATE_ECE_MAX)
     return metrics["brier_gain"] >= GATE_BRIER_GAIN and metrics["ece"] <= ece_limit
 
 
@@ -216,8 +218,8 @@ def train_and_export(all_pairs: pl.DataFrame, table: pl.DataFrame, out: Path, da
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "data_days": [str(min(days)), str(max(days))], "pairs": data.height,
         "held_out": metrics,
-        "gate": {"brier_gain_min": GATE_BRIER_GAIN, "ece_vs_rate_table_max": GATE_ECE_MARGIN,
-                 "ece_max": GATE_ECE_MAX},
+        "gate": {"brier_gain_min": GATE_BRIER_GAIN, "ece_good": GATE_ECE_GOOD,
+                 "ece_vs_rate_table_max": GATE_ECE_MARGIN, "ece_max": GATE_ECE_MAX},
     }  # fmt: skip
     check = apply_rates(data.head(200), spec["rates"])
     from tc.learn.demo_model import predict_exported
