@@ -1,7 +1,9 @@
+import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
 import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
+const ALERTS_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts";
 const $ = (id) => document.getElementById(id);
 const nowS = () => Date.now() / 1000;
 const ymd = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(epoch * 1000)).replaceAll("-", "");
@@ -10,7 +12,7 @@ const clock = (epoch) => hhmmFmt.format(new Date(epoch * 1000));
 const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}${m >= 1440 ? " (J+1)" : ""}`;
 const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 
-const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, from: null, to: null, when: "now", journeys: [] };
+const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, from: null, to: null, when: "now", journeys: [] };
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -67,6 +69,16 @@ async function timetableFrom(day, afterMin) {
     state.tables[key] = await timetableFor(next).then((n) => combineTimetables(tl, n), () => tl);
   }
   return state.tables[key];
+}
+
+/** SNCF service alerts of the day, indexed by train and day (alerts.mjs), refreshed every 3 min. */
+async function loadAlerts() {
+  if (state.alerts && nowS() - state.alertsAt < 180) return state.alerts;
+  const res = await fetch(ALERTS_URL, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  state.alerts = indexAlerts(decodeFeed(await res.arrayBuffer()));
+  state.alertsAt = nowS();
+  return state.alerts;
 }
 
 async function loadFeed() {
@@ -161,6 +173,7 @@ async function search(ev) {
     state.journeys = { tl, list: journeys };
     renderJourneys();
     loadFeed().then(renderJourneys).catch(() => show("live-status", "Retards en direct indisponibles : horaires prévus seulement."));
+    loadAlerts().then(renderJourneys).catch(() => {}); // alerts are a plus: the page works without them
   } catch (e) {
     show("results", el("p", { class: "warn" }, `Impossible de chercher : ${e.message}.`));
   }
@@ -172,7 +185,7 @@ function renderJourneys() {
     return show("results", el("p", { class: "muted" },
       `Aucun trajet de ${stationName(state.from.uic)} à ${stationName(state.to.uic)} au départ dans les 4 heures qui suivent.`));
   }
-  const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, plan: state.plan, timetable: tl };
+  const ctx = { feed: state.feed, spec: state.spec, rates: state.rates, plan: state.plan, alerts: state.alerts, timetable: tl };
   const now = nowS();
   const assessed = list.map((j) => assess(ctx, j, now));
   const tip = (text, label) => el("span", { "data-tip": text, tabindex: "0" }, label);
@@ -270,7 +283,12 @@ function journeyCard(j, later, tl, now) {
   const across = j.crossing; // no train: metro / RER / on foot only
   const direct = j.legs.length === 1;
   const oneTrain = direct && (j.startWalk || j.endWalk); // metro / RER before or after the train
-  const [label, tone] = across ? ["Sans train", "neutral"] : direct ? [oneTrain ? "Un seul train" : "Direct", "low"] : reliabilityLabel(j.reliability);
+  const alerts = j.legs.flatMap((l) => tripAlerts(state.alerts, l.trip));
+  const severe = alerts.filter((a) => a.severe);
+  const cancelled = alerts.some((a) => a.kind === "suppression");
+  const [label, tone] = across ? ["Sans train", "neutral"]
+    : direct && cancelled ? ["Alerte : train supprimé", "high"]
+      : direct ? [oneTrain ? "Un seul train" : "Direct", "low"] : reliabilityLabel(j.reliability);
   const first = j.legs[0];
   const last = j.legs[j.legs.length - 1];
   const from = across?.from ?? j.startWalk?.from ?? first.trip.stops[first.from].uic;
@@ -298,14 +316,18 @@ function journeyCard(j, later, tl, now) {
       el("div", { class: "c-dur muted", "data-tip": `${duration(j.arr - j.dep)} de trajet au total${across ? ", attente comprise" : direct ? "" : n === 1 ? ", correspondance comprise" : ", correspondances comprises"}.` }, duration(j.arr - j.dep)),
       el("div", { class: "c-trains", "data-tip": steps(j) }, across ? modeTitle(across.mode) : j.legs.map((l) => trainTag(l.trip)).join(" puis "),
         el("div", { class: "muted small" }, summary,
-          live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")),
+          live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "",
+          // the live feed already says "supprimé": no second flag for the same news
+          severe.length && !(cancelled && live?.cancelled) ? el("span", { class: cancelled ? "high" : "mid" }, ` · ⚠ ${cancelled ? "train annoncé supprimé" : `alerte SNCF : ${severe[0].label.toLowerCase()}`}`) : "")),
       el("div", { class: "c-rel" }, el("span", {
         class: `pill ${tone}`,
         "data-tip": across ? `Pas de train SNCF : ${across.mode}, environ ${across.min} min attente comprise (pire cas de l'heure), d'après les horaires prévus d'Île-de-France Mobilités. Pas de prévision de retard pour ces transports.`
+          : direct && cancelled ? "Une alerte SNCF annonce ce train supprimé (peut-être seulement sur une partie du parcours) : vérifiez avant de partir. Le détail du trajet donne le texte de l'alerte."
           : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
             : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
             : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : j.connections.some((c) => c.source === "model") ? "d'après les correspondances des dernières semaines (même gare, mêmes trains, même heure, même marge)" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
       }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`), lossLine(j, tl))));
+  card.classList.toggle("alerted", cancelled);
   return card;
 }
 
@@ -334,6 +356,14 @@ function steps(j) {
   });
   if (j.endWalk) parts.push(`puis rejoignez ${stationName(j.endWalk.to)} ${j.endWalk.mode} (environ ${j.endWalk.min} min)`);
   return parts.join(", ") + ".";
+}
+
+/** One SNCF alert under the train it concerns: kind, then its text (shortened). */
+function alertBox(a) {
+  const sev = a.kind === "suppression" ? "sev-high" : a.severe ? "sev-mid" : "sev-low";
+  const text = a.text.length > 260 ? `${a.text.slice(0, 257).trimEnd()}…` : a.text;
+  return el("div", { class: `alert ${sev}`, title: a.text.length > 260 ? a.text : null },
+    el("strong", {}, `⚠ Alerte SNCF · ${a.label}`), text ? el("div", {}, text) : "");
 }
 
 function planB(text) {
@@ -370,12 +400,14 @@ function journeyDetails(j, later, tl, now) {
       el("div", { class: "tl-rail" }),
       el("div", { class: "tl-body" }, el("strong", {}, trainTag(leg.trip)),
         terminus !== b.uic ? ` direction ${stationName(terminus)}` : "", ` · ${duration(arr(b) - dep(a))}`,
-        live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "")));
+        live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "",
+        tripAlerts(state.alerts, leg.trip).map(alertBox))));
     rows.push(stop("arr", arr(b), b.uic, i === j.legs.length - 1 && !j.endWalk ? "arrivée" : ""));
     const c = j.connections[i];
     if (!c) return;
     const why = c.certain ? c.certain
       : c.source === "live" ? `d'après les retards en direct${c.liveA?.knownDelay >= 1 ? ` (votre train a ${delayText(c.liveA.knownDelay)})` : ""}`
+        : c.source === "alert" ? "une alerte SNCF annonce un train de cette correspondance supprimé ; dans ce cas, 2 correspondances sur 3 sont ratées"
         : c.source === "model" ? "estimé d'après les correspondances des dernières semaines dans cette gare, avec ces trains, à cette heure"
           : "d'après les correspondances observées ces dernières semaines";
     rows.push(el("div", { class: "tl-row tl-change" },

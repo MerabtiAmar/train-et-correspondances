@@ -1,5 +1,6 @@
 // Journey planning on the planned timetable (geo/timetable-*.json), with live overlay and the
 // risk of each connection. No DOM: shared by ui.mjs and the tests.
+import { CANCEL_MISS, tripAlerts } from "./alerts.mjs";
 import { parisClock, predict, prepare, runState } from "./core.mjs";
 
 export const MIN_GAP = 5; // minutes, as in training
@@ -163,7 +164,7 @@ export function loadTimetable(tt, transfers = new Map()) {
   const trips = tt.trips.map(([train, cat, flat], id) => {
     const stops = [];
     for (let i = 0; i < flat.length; i += 3) stops.push({ uic: tt.stations[flat[i]], arr: flat[i + 1], dep: flat[i + 2] });
-    return { id, train, category: tt.cats[cat], stops };
+    return { id, train, category: tt.cats[cat], stops, day: tt.date };
   });
   return { date: tt.date, midnight: parisMidnight(tt.date), trips, byUic: indexByStation(trips), transfers };
 }
@@ -423,8 +424,17 @@ export function liveRun(feed, train, uic, expected, now) {
 /** Risk of one planned connection (train A arriving at `uic`, train B leaving it).
  *  Live model when A reaches `uic` within the next 60 min and is in the feed; otherwise the
  *  booking-time model (ctx.plan) when published, else the observed rate for that gap. Known
- *  cancellations give certainty. */
+ *  cancellations give certainty; an SNCF alert announcing A or B cancelled (ctx.alerts) raises
+ *  the risk to at least CANCEL_MISS. */
 export function connectionRisk(ctx, legA, legB, now) {
+  const out = baseConnectionRisk(ctx, legA, legB, now);
+  // an SNCF alert announcing train A or B cancelled: 2 connections in 3 are missed then
+  const cancelled = [legA.trip, legB.trip].some((t) => tripAlerts(ctx.alerts, t).some((a) => a.kind === "suppression"));
+  if (cancelled && !out.certain && out.risk < CANCEL_MISS) return { ...out, source: "alert", risk: CANCEL_MISS };
+  return out;
+}
+
+function baseConnectionRisk(ctx, legA, legB, now) {
   const { feed, spec, rates, timetable: tl } = ctx;
   const a = legA.trip;
   const b = legB.trip;

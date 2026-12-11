@@ -12,13 +12,13 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
   (any number of changes, short walks, Ile-de-France crossings by metro/RER/tram hour by hour from
   the IDFM GTFS, Licence Mobilités; start/end at any IDF station; ADR 0008-0010), next day in the
   evening; reliability: live model within 60 min, else booking-time model (or rate table);
-  'si vous la ratez' per connection + time lost on average (risk x delay with plan B), background.
+  'si vous la ratez' + time lost on average; live SNCF alerts on each train (cancellation >= 68 %).
 - nightly GitHub Actions `nightly-model` (03:41 UTC + 10:17 backup): monitor, retrain (28 days),
   timetables for 3 days, miss rates, IDF crossings; push -> Cloudflare. pytest all green, ruff clean.
 
 ## Next
-1. Alerts (docs/experiments/2026-12-11-alerts.md): same-day only, cancellations x7 missed; show
-   them on journeys, then same-day model features. ~12-14: 4-week review of the booking models.
+1. Alerts (docs/experiments/2026-12-11-alerts.md): shown on journeys; next, same-day model
+   features (held-out check + gate). ~12-14: 4-week review of the booking models.
 2. Watch modeles.html (holidays from 12-19); usability tests and owner interviews (docs/interviews/).
 
 ## Open questions

@@ -101,6 +101,11 @@
     .c-loss { display: block; margin-top: 4px; font-size: .78rem; color: var(--muted); }
     .sum { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .9rem; }
     .sum div + div { margin-top: 2px; }
+    .alert { margin: 6px 0 2px; padding: 7px 10px; border-radius: 8px; font-size: .88rem; color: var(--fg); line-height: 1.4; }
+    .alert.sev-high { background: var(--highbg); } .alert.sev-high strong { color: var(--high); }
+    .alert.sev-mid { background: var(--midbg); } .alert.sev-mid strong { color: var(--mid); }
+    .alert.sev-low { background: var(--soft); } .alert.sev-low strong { color: var(--muted); }
+    .journey.alerted { border-color: var(--high); }
     .planb { margin-top: 6px; padding-top: 6px; border-top: 1px dashed currentColor; color: var(--fg); }
     .conn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 10px; flex-wrap: wrap; }
     .conn-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -162,6 +167,7 @@
         <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
         <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct.</li>
         <li>Plus tôt, un second modèle, réentraîné chaque nuit sur les correspondances des 4 dernières semaines, tient compte de la gare, des deux trains, de l'heure, du jour et de la marge. Il n'est utilisé que s'il fait mieux, sur des jours qu'il n'a pas vus, que la simple part de correspondances ratées pour la même marge et le même type de train (11 % en moyenne) ; sinon c'est cette part qui est affichée.</li>
+        <li>Les alertes SNCF du jour (suppressions, retards, travaux, grèves…) sont affichées sur les trains concernés. Une suppression annoncée porte le risque de la correspondance à au moins 68 % : c'est la part de correspondances ratées observée dans ce cas.</li>
         <li>Si vous ratez une correspondance, le détail indique le trajet qui arrive le plus tôt depuis cette gare après le départ du train manqué (horaires prévus, dans les 4 heures).</li>
         <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare : à pied si moins de 700 m, et en Île-de-France en métro, RER, Transilien ou tram, avec des temps calculés chaque nuit heure par heure à partir des horaires Île-de-France Mobilités (marche dans les gares et attente comprises, pire cas de l'heure). Entre deux gares d'Île-de-France, le métro ou le RER seul est proposé quand il est plus rapide, et un trajet peut commencer ou finir par une traversée (par exemple le RER B jusqu'à Roissy). Vous pouvez aussi partir d'une station de métro, RER, Transilien ou tram (La Défense, Châtelet…) ou y arriver. Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
         <li id="quality" hidden></li>

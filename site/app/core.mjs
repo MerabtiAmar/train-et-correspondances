@@ -1,5 +1,5 @@
 // Shared by the page (ui.mjs) and the tests (tests/js/*.mjs): no DOM, no dependency.
-// 1. a minimal GTFS-RT decoder (only the TripUpdate fields we use);
+// 1. a minimal GTFS-RT decoder (only the TripUpdate and Alert fields we use);
 // 2. the live features of a connection, defined exactly as in tc/learn/sameday.py and
 //    tc/learn/connections_sameday.py (only stops already passed at question time are used);
 // 3. evaluation of the exported LightGBM trees + isotonic calibration (tc/learn/demo_model.py).
@@ -100,9 +100,59 @@ function tripUpdate(bytes) {
   return trip;
 }
 
+/** French translation if present, else the first one (tc/ingest/parse_alerts.py french_text). */
+function translated(bytes) {
+  const r = new Reader(bytes);
+  let first = null;
+  for (const [f, w] of r.fields()) {
+    if (f !== 1 || w !== 2) { r.skip(w); continue; }
+    const t = new Reader(r.bytes());
+    let text = null;
+    let lang = "";
+    for (const [tf, tw] of t.fields()) {
+      if (tf === 1 && tw === 2) text = utf8.decode(t.bytes());
+      else if (tf === 2 && tw === 2) lang = utf8.decode(t.bytes());
+      else t.skip(tw);
+    }
+    if (lang.toLowerCase().startsWith("fr")) return text || null;
+    if (first === null) first = text || null;
+  }
+  return first;
+}
+
+/** Service alert: active periods (epoch s), trip ids of its informed entities, texts. */
+function serviceAlert(bytes, id) {
+  const r = new Reader(bytes);
+  const a = { id, periods: [], tripIds: [], header: null, description: null };
+  for (const [f, w] of r.fields()) {
+    if (f === 1 && w === 2) {
+      const t = new Reader(r.bytes());
+      const period = { start: null, end: null };
+      for (const [tf, tw] of t.fields()) {
+        if (tf === 1 && tw === 0) period.start = t.varint().num;
+        else if (tf === 2 && tw === 0) period.end = t.varint().num;
+        else t.skip(tw);
+      }
+      a.periods.push(period);
+    } else if (f === 5 && w === 2) {
+      const e = new Reader(r.bytes());
+      for (const [ef, ew] of e.fields()) {
+        if (ef === 4 && ew === 2) {
+          const trip = {};
+          tripDescriptor(e.bytes(), trip);
+          if (trip.tripId) a.tripIds.push(trip.tripId);
+        } else e.skip(ew);
+      }
+    } else if (f === 10 && w === 2) a.header = translated(r.bytes());
+    else if (f === 11 && w === 2) a.description = translated(r.bytes());
+    else r.skip(w);
+  }
+  return a;
+}
+
 export function decodeFeed(buffer) {
   const r = new Reader(buffer);
-  const feed = { timestamp: 0, trips: [] };
+  const feed = { timestamp: 0, trips: [], alerts: [] };
   for (const [f, w] of r.fields()) {
     if (f === 1 && w === 2) {
       const h = new Reader(r.bytes());
@@ -112,8 +162,11 @@ export function decodeFeed(buffer) {
       }
     } else if (f === 2 && w === 2) {
       const e = new Reader(r.bytes());
+      let id = null;
       for (const [ef, ew] of e.fields()) {
-        if (ef === 3 && ew === 2) feed.trips.push(tripUpdate(e.bytes()));
+        if (ef === 1 && ew === 2) id = utf8.decode(e.bytes());
+        else if (ef === 3 && ew === 2) feed.trips.push(tripUpdate(e.bytes()));
+        else if (ef === 5 && ew === 2) feed.alerts.push(serviceAlert(e.bytes(), id));
         else e.skip(ew);
       }
     } else r.skip(w);
