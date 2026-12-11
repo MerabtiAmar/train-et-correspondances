@@ -99,6 +99,10 @@
         <dd>Le score de Brier mesure l'erreur moyenne entre le risque annoncé et ce qui s'est passé (raté ou pas). Le gain compare un modèle à une méthode simple de référence : +2 % veut dire 2 % d'erreur en moins. Plus haut = mieux.</dd>
         <dt>Écart de calibration (ECE)</dt>
         <dd>Écart moyen, en points de pourcentage, entre le risque annoncé et la part réellement ratée, par tranche de risque. Un modèle bien calibré qui annonce 10 % se trompe environ 1 fois sur 10. Plus bas = mieux.</dd>
+        <dt>Précision générale</dt>
+        <dd>La mesure globale de la qualité d'un risque annoncé : le score de Brier (l'erreur moyenne entre le risque annoncé et ce qui s'est passé) comparé à une annonce unique égale à la part ratée du jour, la même pour toutes les correspondances. +32 % veut dire 32 % d'erreur en moins que cette annonce unique. Elle mélange les deux qualités suivantes : bien calibrer et bien classer.</dd>
+        <dt>Pourquoi pas le pourcentage de bonnes réponses ?</dt>
+        <dd>Parce qu'environ 9 correspondances sur 10 tiennent : dire « ça passe » à tout le monde donne déjà 89 % à 94 % de bonnes réponses selon les jours, sans rien prédire. Le 10/12, le modèle avant réservation faisait 88,9 % et cette réponse unique 88,8 % : le chiffre ne les distingue pas. Le site annonce des risques (12 %, 30 %…) plutôt que des oui/non : on mesure donc la qualité de ces risques.</dd>
         <dt>Classement (AUC)</dt>
         <dd>Capacité à donner un risque plus élevé aux correspondances qui seront ratées qu'à celles qui tiendront. 0,5 = hasard, 1 = parfait.</dd>
         <dt>Taux simple</dt>
