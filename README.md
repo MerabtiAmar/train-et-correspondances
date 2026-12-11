@@ -17,6 +17,7 @@ public Hugging Face dataset (share-alike, as required by the ODbL).
 
 - Status and next step: [PROGRESS.md](PROGRESS.md)
 - Data schemas and keys: [docs/DATA.md](docs/DATA.md)
+- Model monitoring (updated on every retrain): https://train-correspondances.merabtiamar91.workers.dev/modeles.html
 - Deploy on the Oracle VM (French): [docs/DEPLOY.md](docs/DEPLOY.md)
 - Plan: [docs/PLAN.md](docs/PLAN.md); decisions: [docs/decisions/](docs/decisions/)
 

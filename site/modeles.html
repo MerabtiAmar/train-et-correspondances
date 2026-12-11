@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi des modèles</title>
+  <meta name="description" content="Performance des modèles de Train &amp; Correspondances, mise à jour à chaque réentraînement.">
+  <style>
+    :root { --bg: #f6f6f3; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
+            --low: #1f7a45; --mid: #a66300; --high: #c0392b; --soft: #eef3f0; --lowbg: #e5f3ea; --midbg: #fbf0dc;
+            --s-obs: #1d1d1b; --s-plan: #0b6e4f; --s-table: #c27400; --s-live: #3b5bdb; --s-live2: #748ffc; --s-live3: #a5b4fc; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #141513; --fg: #ececea; --muted: #a3a39d; --card: #1d1e1b; --accent: #4fc49b; --line: #33342f;
+              --low: #5fd3a5; --mid: #f0a43a; --high: #ff7b6b; --soft: #252b27; --lowbg: #1d3328; --midbg: #3a2e17;
+              --s-obs: #ececea; --s-plan: #4fc49b; --s-table: #f0a43a; --s-live: #7c96ff; --s-live2: #5c74d6; --s-live3: #3f51a3; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+    a { color: var(--accent); }
+    h1 { font-size: 1.6rem; line-height: 1.2; margin: 6px 0 4px; }
+    h2 { font-size: 1.1rem; margin: 0; }
+    h3 { font-size: .95rem; margin: 0 0 6px; }
+    p { margin: 0 0 8px; }
+    .muted { color: var(--muted); } .small { font-size: .85rem; }
+    .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 16px; }
+    .controls { display: flex; gap: 6px; flex-wrap: wrap; }
+    .controls button { font: inherit; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+    .controls button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .big { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 4px 0 0; }
+    .biglabel { font-size: .82rem; color: var(--muted); margin: 0 0 10px; }
+    .card dl { margin: 0; font-size: .9rem; }
+    .card dt { color: var(--muted); font-size: .78rem; margin-top: 7px; } .card dt[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+    .pill.ok { background: var(--lowbg); color: var(--low); } .pill.warn { background: var(--midbg); color: var(--mid); }
+    .pill.neutral { background: var(--soft); color: var(--muted); }
+    .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+    .block { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 18px 24px; margin-top: 10px; }
+    @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+    .panel { min-width: 0; } .panel h3 { margin: 0 0 2px; }
+    .row { display: flex; align-items: center; gap: 8px; } .row h3 { margin: 0; }
+    .row select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    .chart { min-width: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 2px; }
+    .legend .key { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: .82rem; color: var(--fg); background: none; border: none; padding: 2px 0; cursor: pointer; }
+    .legend .key[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+    .legend.static .key { cursor: default; }
+    .swatch { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; }
+    .swatch.dashed { background: none; border-top: 3px dashed var(--c); height: 0; }
+    .plot { position: relative; width: 100%; touch-action: pan-y; }
+    .plot.square { max-width: 460px; }
+    .plot svg { display: block; overflow: visible; }
+    .plot .grid { stroke: var(--line); stroke-width: 1; }
+    .plot .ylab, .plot .xlab { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .plot .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+    .plot .line.thin { stroke-width: 1.4; opacity: .7; }
+    .plot .guide { stroke: var(--muted); stroke-dasharray: 3 3; }
+    .plot .diag { stroke: var(--muted); stroke-dasharray: 4 4; }
+    .plot .bubble { opacity: .8; stroke: var(--card); stroke-width: 1; }
+    .plot .dot, .plot .hollow { stroke-width: 1.6; }
+    .charttip { position: absolute; top: 4px; z-index: 5; min-width: 180px; max-width: 280px; padding: 8px 10px; border-radius: 8px;
+                background: var(--fg); color: var(--bg); font-size: .8rem; line-height: 1.45; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+    .charttip strong { display: block; margin-bottom: 2px; text-transform: capitalize; }
+    .charttip .swatch { margin-right: 6px; }
+    .scroll { overflow-x: auto; margin-top: 10px; }
+    table { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: .78rem; }
+    td:first-child { text-transform: capitalize; }
+    details.help { margin-top: 16px; }
+    details.help summary { cursor: pointer; font-weight: 600; }
+    details.help dt { font-weight: 600; margin-top: 10px; } details.help dd { margin: 2px 0 0; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="./">← Retour aux trajets</a>
+    <h1>Suivi des modèles</h1>
+    <p class="muted small" id="updated">Chargement…</p>
+    <div class="top">
+      <div class="controls" role="group" aria-label="Période">
+        <button type="button" data-range="14">14 jours</button>
+        <button type="button" data-range="30" aria-pressed="true">30 jours</button>
+        <button type="button" data-range="all">Tout</button>
+      </div>
+      <div class="controls"><button type="button" id="refresh">↻ Actualiser</button></div>
+    </div>
+    <div id="content"></div>
+
+    <details class="block help">
+      <summary>Comprendre les indicateurs</summary>
+      <dl>
+        <dt>Précision (gain de score de Brier)</dt>
+        <dd>Le score de Brier mesure l'erreur moyenne entre le risque annoncé et ce qui s'est passé (raté ou pas). Le gain compare un modèle à une méthode simple de référence : +2 % veut dire 2 % d'erreur en moins. Plus haut = mieux.</dd>
+        <dt>Écart de calibration (ECE)</dt>
+        <dd>Écart moyen, en points de pourcentage, entre le risque annoncé et la part réellement ratée, par tranche de risque. Un modèle bien calibré qui annonce 10 % se trompe environ 1 fois sur 10. Plus bas = mieux.</dd>
+        <dt>Classement (AUC)</dt>
+        <dd>Capacité à donner un risque plus élevé aux correspondances qui seront ratées qu'à celles qui tiendront. 0,5 = hasard, 1 = parfait.</dd>
+        <dt>Taux simple</dt>
+        <dd>Référence avant réservation : la part de correspondances ratées pour le même type de train et la même marge, sur les dernières semaines (les jours récents comptent davantage).</dd>
+        <dt>Règle de la marge</dt>
+        <dd>Référence du modèle jour même : la part ratée pour la même marge, sans les retards en direct.</dd>
+        <dt>Garde-fou</dt>
+        <dd>Le modèle avant réservation n'est publié que s'il est plus précis que le taux simple (au moins +0,5 %) et bien calibré : écart de 2 points au plus, ou pas pire que le taux simple, jamais plus de 5 points. Sinon le site affiche le taux simple.</dd>
+        <dt>Contrôle quotidien et évaluation au réentraînement</dt>
+        <dd>Au réentraînement, chaque modèle est évalué sur les 4 derniers jours, mis de côté. Le contrôle quotidien évalue ensuite le modèle réellement publié sur la journée suivante, qu'il n'avait jamais vue : c'est la mesure la plus proche de ce que vit l'utilisateur.</dd>
+      </dl>
+    </details>
+  </main>
+  <script type="module" src="app/models.mjs"></script>
+</body>
+</html>

@@ -54,10 +54,26 @@ def predict(spec: dict, x: np.ndarray) -> np.ndarray:
     return np.interp(p, spec["calibration"]["x"], spec["calibration"]["y"])
 
 
+# risk bins of the reliability curve (most connections are predicted under 20 %)
+BIN_EDGES = [0.0, 0.02, 0.04, 0.06, 0.08, 0.10, 0.13, 0.16, 0.20, 0.30, 0.50, 1.0]
+
+
+def reliability(q: np.ndarray, y: np.ndarray) -> list[list]:
+    """[[connections, mean predicted, share missed], ...] per risk bin (empty bins left out)."""
+    idx = np.clip(np.searchsorted(BIN_EDGES, q, side="right") - 1, 0, len(BIN_EDGES) - 2)
+    out = []
+    for b in range(len(BIN_EDGES) - 1):
+        m = idx == b
+        if m.any():
+            out.append([int(m.sum()), round(float(q[m].mean()), 4), round(float(y[m].mean()), 4)])
+    return out
+
+
 def scores(q: np.ndarray, y: np.ndarray) -> dict:
     return {
         "predicted": round(float(q.mean()), 4), "brier": round(brier(q, y), 5),
         "ece": round(ece(q, y), 4), "auc": round(auc(q, y), 4) if 0 < y.mean() < 1 else None,
+        "bins": reliability(q, y),
     }  # fmt: skip
 
 
@@ -121,6 +137,36 @@ def record(model_dir: Path, entries: list[dict]) -> dict:
     if summary and entries:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(markdown(entries))
+    return doc
+
+
+def history_entry(live: dict | None, plan: dict | None) -> dict:
+    """What one retrain produced: training window, size and held-out metrics of both models
+    (from the exported model/connection.json and model/plan.json)."""
+    entry: dict = {}
+    if live is not None:
+        entry |= {
+            "trained_at": live["trained_at"],
+            "data_days": live["data_days"],
+            "pairs": live["pairs"],
+        }
+        entry["live"] = live["held_out"]
+    if plan is not None:
+        entry["trained_at"] = max(entry.get("trained_at", ""), plan["trained_at"])
+        entry.setdefault("data_days", plan["data_days"])
+        entry["plan"] = {"enabled": plan["enabled"], "pairs": plan["pairs"], **plan["held_out"]}
+        entry["plan"]["gate"] = plan.get("gate")
+    return entry
+
+
+def append_history(model_dir: Path, entry: dict, max_entries: int = 730) -> dict:
+    """model_dir/history.json: one entry per retrain, oldest first."""
+    path = model_dir / "history.json"
+    runs = (_load(path) or {"runs": []})["runs"]
+    runs = [r for r in runs if r.get("trained_at") != entry.get("trained_at")] + [entry]
+    about = "One entry per retrain: training window and held-out metrics (tc.learn.monitor)."
+    doc = {"about": about, "runs": runs[-max_entries:]}
+    path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return doc
 
 

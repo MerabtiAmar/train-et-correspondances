@@ -497,8 +497,8 @@ function showQuality(doc) {
   const mean = (f) => week.reduce((a, e) => a + f(e), 0) / week.length;
   const [, m, d] = last.day.split("-");
   $("quality").hidden = false;
-  $("quality").textContent = `Contrôle quotidien, sur des jours que les modèles n'avaient pas vus : le ${d}/${m}, ${pct(last.missed_rate)} des correspondances ont été ratées, le site en prévoyait ${pct(served(last))} en moyenne`
-    + (week.length > 1 ? ` ; sur les ${week.length} derniers jours, ${pct(mean((e) => e.missed_rate))} ratées pour ${pct(mean(served))} prévues.` : ".");
+  $("quality").replaceChildren(`Contrôle quotidien, sur des jours que les modèles n'avaient pas vus : le ${d}/${m}, ${pct(last.missed_rate)} des correspondances ont été ratées, le site en prévoyait ${pct(served(last))} en moyenne`
+    + (week.length > 1 ? ` ; sur les ${week.length} derniers jours, ${pct(mean((e) => e.missed_rate))} ratées pour ${pct(mean(served))} prévues.` : "."), " ", el("a", { href: "modeles.html" }, "Voir le suivi détaillé des modèles."));
 }
 
 async function init() {

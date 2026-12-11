@@ -527,12 +527,16 @@ const out = { today: plan.liveRun(feed, "10", "87000002", at(540), now)?.k ?? nu
     assert out == {"today": 0, "tomorrow": None, "other": None}
 
 
-def test_every_class_used_by_the_page_script_is_styled():
-    """Guards against losing CSS rules when editing index.html (it happened once)."""
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("script,page", [("ui.mjs", "index.html"), ("models.mjs", "modeles.html")])
+def test_every_class_used_by_the_page_script_is_styled(script, page):
+    """Guards against losing CSS rules when editing a page (it happened once)."""
     import re
 
-    ui = (ROOT / "site" / "app" / "ui.mjs").read_text(encoding="utf-8")
-    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    ui = (ROOT / "site" / "app" / script).read_text(encoding="utf-8")
+    html = (ROOT / "site" / page).read_text(encoding="utf-8")
     css = html[html.index("<style>") : html.index("</style>")]
     used = set()
     for attr in re.findall(r'class: "([^"$]+)"', ui):

@@ -8,6 +8,7 @@ planned arrival. Exports:
 - <out>/model/connection.json: trees, isotonic calibration, held-out metrics;
 - <out>/model/plan.json: booking-time connection model (tc.learn.plan_model), with its gate;
 - <out>/model/monitoring.json: yesterday's models scored on the days they never saw (monitor);
+- <out>/model/history.json: one entry per retrain with both models' held-out metrics;
 - <out>/geo/*, <out>/model/connection_rates.json: see tc.learn.site_data.
 Metrics come from a model trained without the last TEST_DAYS days and scored on them; the
 exported model is then retrained on every day.
@@ -208,6 +209,11 @@ def main() -> int:
     # booking-time connection model (published only if it beats the rate table, see plan_model)
     plan = train_and_export(all_pairs, table, args.out, days)
     print(f"plan model held-out: {plan}, enabled: {passes_gate(plan)}")
+    model_dir = args.out / "model"
+    load = lambda name: json.loads((model_dir / name).read_text(encoding="utf-8"))  # noqa: E731
+    monitor.append_history(
+        model_dir, monitor.history_entry(load("connection.json"), load("plan.json"))
+    )
     today = datetime.now(PARIS).date()
     # three days: between midnight and the next nightly run, 'tomorrow' is already published
     days = [today + timedelta(days=k) for k in range(3)]
