@@ -1,4 +1,5 @@
-# Nightly: retrain the same-day connection model on the public HF archive and publish it to the
+# Nightly: retrain the same-day connection model on the public HF archive (trip updates and
+# SNCF alerts, ADR 0014) and publish it to the
 # site (site/model, site/geo: timetables for today and the next 2 days, so 'tomorrow' works after
 # midnight), with Ile-de-France crossing times from the IDFM GTFS. Cloudflare
 # redeploys the site on the resulting push. No secret:
