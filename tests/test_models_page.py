@@ -82,18 +82,18 @@ def test_lists_are_spread_into_replace_children():
 
 
 @needs_node
-def test_general_accuracy_and_right_answers_from_the_daily_bins(tmp_path):
+def test_precision_is_the_share_of_right_answers_between_0_and_1(tmp_path):
     # 900 connections announced ~5 % (4 % missed), 100 announced ~60 % (70 % missed)
     score = {"brier": 0.08, "bins": [[900, 0.05, 0.04], [100, 0.6, 0.7]]}
     out = run_node(
         f'import * as m from "{MODELS}";\n'
         "const s = input.s;\n"
-        "const out = [m.observedShare(s.bins), m.skill(s), m.accuracy(s), m.skill(null)];",
+        "const a = m.accuracy(s);\n"
+        "const out = [m.observedShare(s.bins), a, m.accuracy(null), m.pct(a)];",
         {"s": score},
         tmp_path,
     )
-    observed = (900 * 0.04 + 100 * 0.7) / 1000
-    assert abs(out[0] - observed) < 1e-12
-    assert abs(out[1] - (1 - 0.08 / (observed * (1 - observed)))) < 1e-12
-    assert abs(out[2] - (900 * 0.96 + 100 * 0.7) / 1000) < 1e-12  # "missed" said from 50 %
-    assert out[3] is None
+    assert abs(out[0] - (900 * 0.04 + 100 * 0.7) / 1000) < 1e-12
+    # "missed" said from 50 %: right for 96 % of the first group and 70 % of the second
+    assert abs(out[1] - (900 * 0.96 + 100 * 0.7) / 1000) < 1e-12 and 0 <= out[1] <= 1
+    assert out[2] is None and out[3] == "93,4 %"

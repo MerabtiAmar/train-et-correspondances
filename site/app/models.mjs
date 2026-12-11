@@ -38,16 +38,8 @@ export const dayLabel = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 /** Share missed among the connections a model was scored on, from its reliability bins. */
 export const observedShare = (bins) => bins.reduce((a, [c, , o]) => a + c * o, 0) / bins.reduce((a, [c]) => a + c, 0);
 
-/** General accuracy: how much smaller the error (Brier score) is than announcing the same risk,
- *  the day's share missed, for every connection. 0 = no better; 1 = perfect. */
-export function skill(score) {
-  if (!score?.bins?.length) return null;
-  const o = observedShare(score.bins);
-  return o > 0 && o < 1 ? 1 - score.brier / (o * (1 - o)) : null;
-}
-
-/** Share of right answers when risks of 50 % and more count as "missed" (exact from the bins:
- *  their edges include 50 %). Shown with "it always holds" to show why it says little here. */
+/** Precision shown on the page: share of right answers when risks of 50 % and more count as
+ *  "missed" (exact from the bins: their edges include 50 %), next to "it always holds". */
 export function accuracy(score) {
   if (!score?.bins?.length) return null;
   const n = score.bins.reduce((a, [c]) => a + c, 0);
@@ -260,7 +252,7 @@ function render() {
   const cards = el("div", { class: "cards" },
     card("Avant réservation",
       plan ? el("span", { class: `pill ${plan.enabled ? "ok" : "warn"}` }, plan.enabled ? "En ligne" : "Hors ligne · garde-fou") : "",
-      plan ? signed(plan.brier_gain) : null, "de précision vs taux simple",
+      plan ? signed(plan.brier_gain) : null, "d'erreur en moins que le taux simple (relatif)",
       plan ? [
         ["Écart de calibration", `${pts(plan.ece)} (taux simple ${pts(plan.ece_rate_table)})`, "Écart moyen entre risque annoncé et part réellement ratée. Plus bas = mieux."],
         ["Classement (AUC)", `${auc(plan.auc)} (taux simple ${auc(plan.auc_rate_table)})`, "Capacité à classer les correspondances de la plus sûre à la plus fragile. 0,5 = hasard, 1 = parfait."],
@@ -268,18 +260,19 @@ function render() {
       ] : [],
       reason ? `Le site affiche le taux simple : ${reason}.` : "Utilisé pour les correspondances à plus d'une heure."),
     card("Jour même (moins d'1 h avant)", el("span", { class: "pill ok" }, "En ligne"),
-      signed(live["1-15 min"]?.brier_gain_vs_margin_rule), "de précision à 1-15 min",
+      signed(live["1-15 min"]?.brier_gain_vs_margin_rule), "d'erreur en moins que la règle de la marge, à 1-15 min (relatif)",
       Object.entries(live).map(([k, v]) => [`À ${k.replace(" min", " min")}`, `${signed(v.brier_gain_vs_margin_rule)} · écart ${pts(v.ece)} · AUC ${auc(v.auc)}`]),
       "Comparé à la règle de la marge (part ratée pour la même marge). Utilise les retards en direct."),
     day ? card(`Contrôle du ${dayLabel(day.day)}`, el("span", { class: "pill neutral" }, "jour jamais vu"),
       pct(day.missed_rate), "des correspondances ratées",
       [
         ["Le site annonçait", `${pct(shown(day).predicted)} (${day.plan?.enabled ? "modèle" : "taux simple"})`],
-        ["Modèle avant réservation", day.plan ? `${pct(day.plan.predicted)} · précision ${signed(skill(day.plan))} · écart ${pts(day.plan.ece)}` : "–"],
-        ["Taux simple", `${pct(day.rate_table.predicted)} · précision ${signed(skill(day.rate_table))} · écart ${pts(day.rate_table.ece)}`],
-        ["Modèle jour même", day.live ? `précision ${signed(skill(day.live))} · écart ${pts(day.live.ece)} · AUC ${auc(day.live.auc)}` : "–"],
-        ["Bonnes réponses (seuil 50 %)", `jour même ${pct(accuracy(day.live))} · avant réservation ${pct(accuracy(day.plan))} · « toujours ça passe » ${pct(1 - day.missed_rate)}`,
-          "Part de bonnes réponses si on dit « ratée » dès 50 % de risque. Peu parlant ici : dire « ça passe » à tout le monde a déjà presque le même score."],
+        ["Précision (bonnes réponses)", `jour même ${pct(accuracy(day.live))} · avant réservation ${pct(accuracy(day.plan))} · taux simple ${pct(accuracy(day.rate_table))}`,
+          "Part des correspondances bien prédites (ratée ou tenue), en disant « ratée » dès 50 % de risque annoncé."],
+        ["Référence : dire « ça passe » à tous", pct(1 - day.missed_rate), "Précision obtenue sans aucun modèle, en prédisant que toutes les correspondances tiennent."],
+        ["Modèle avant réservation", day.plan ? `annonçait ${pct(day.plan.predicted)} · écart ${pts(day.plan.ece)}` : "–"],
+        ["Taux simple", `annonçait ${pct(day.rate_table.predicted)} · écart ${pts(day.rate_table.ece)}`],
+        ["Modèle jour même", day.live ? `écart ${pts(day.live.ece)} · AUC ${auc(day.live.auc)}` : "–"],
       ], `${day.pairs.toLocaleString("fr-FR")} correspondances observées ce jour-là.`) : "",
     card("Données d'entraînement", null, num(run.pairs / 1e6, 2), "M correspondances",
       [["Période", `${dayLabel(run.data_days[0])} → ${dayLabel(run.data_days[1])}`],
@@ -298,11 +291,12 @@ function render() {
       { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => e.plan?.predicted), marker: published },
       { name: "Taux simple", color: COLORS.table, values: dv((e) => e.rate_table?.predicted), dash: true },
     ], note: "Risque moyen annoncé la veille par chaque méthode, comparé à la part réellement ratée. Point plein : modèle publié ; point vide : modèle retenu par le garde-fou (le site affichait alors le taux simple)." })),
-    panel("Précision générale (plus haut = mieux)", lineChart({ labels: dl, titles: dt, fmt: (v) => signed(v, 0), series: [
-      { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => skill(e.plan)), marker: published },
-      { name: "Taux simple", color: COLORS.table, values: dv((e) => skill(e.rate_table)), dash: true },
-      { name: "Modèle jour même", color: COLORS.live, values: dv((e) => skill(e.live)) },
-    ], note: "Erreur en moins (score de Brier) qu'une annonce unique, égale à la part ratée du jour, donnée à toutes les correspondances. 0 = pas mieux. C'est la mesure globale : elle combine calibration et classement." })),
+    panel("Précision : bonnes réponses (de 0 à 100 %)", lineChart({ labels: dl, titles: dt, fmt: (v) => pct(v), series: [
+      { name: "Modèle jour même", color: COLORS.live, values: dv((e) => accuracy(e.live)) },
+      { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => accuracy(e.plan)), marker: published },
+      { name: "Taux simple", color: COLORS.table, values: dv((e) => accuracy(e.rate_table)), dash: true },
+      { name: "Référence : « ça passe » à tous", color: COLORS.observed, values: dv((e) => 1 - e.missed_rate), dash: true },
+    ], note: "Part des correspondances bien prédites (ratée ou tenue), en disant « ratée » dès 50 % de risque. Comparez à la référence : comme 9 correspondances sur 10 tiennent, elle est déjà haute ; ce qui compte est l'écart au-dessus d'elle." })),
     panel("Écart de calibration (plus bas = mieux)", lineChart({ labels: dl, titles: dt, fmt: (v) => pts(v), yMin: 0, series: [
       { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => e.plan?.ece), marker: published },
       { name: "Taux simple", color: COLORS.table, values: dv((e) => e.rate_table?.ece), dash: true },
@@ -329,14 +323,14 @@ function render() {
   const rv = (f) => runs.map((r) => f(r) ?? null);
   const pub = (i) => (runs[i].plan ? (runs[i].plan.enabled ? "dot" : "hollow") : null);
   const retrains = [
-    panel("Avant réservation : gain de précision", lineChart({ labels: rl, titles: rt, fmt: (v) => signed(v), series: [
-      { name: "Gain de précision vs taux simple", color: COLORS.plan, values: rv((r) => r.plan?.brier_gain), marker: pub },
+    panel("Avant réservation : erreur en moins que le taux simple (relatif)", lineChart({ labels: rl, titles: rt, fmt: (v) => signed(v), series: [
+      { name: "Erreur en moins que le taux simple", color: COLORS.plan, values: rv((r) => r.plan?.brier_gain), marker: pub },
     ], note: "Mesuré sur les 4 derniers jours, mis de côté pendant l'entraînement. Point vide : non publié par le garde-fou." })),
     panel("Avant réservation : écart de calibration", lineChart({ labels: rl, titles: rt, fmt: (v) => pts(v), yMin: 0, series: [
       { name: "Écart de calibration du modèle", color: COLORS.plan, values: rv((r) => r.plan?.ece), marker: pub },
       { name: "Écart du taux simple", color: COLORS.table, values: rv((r) => r.plan?.ece_rate_table), dash: true },
     ], note: "Calibration mesurée au réentraînement, sur les mêmes 4 jours mis de côté. Le garde-fou compare ces deux courbes : le modèle n'est publié que s'il est sous 2 points ou pas plus haut que le taux simple." })),
-    panel("Jour même : gain de précision vs règle de la marge", lineChart({ labels: rl, titles: rt, fmt: (v) => signed(v, 0), series: [
+    panel("Jour même : erreur en moins que la règle de la marge (relatif)", lineChart({ labels: rl, titles: rt, fmt: (v) => signed(v, 0), series: [
       { name: "1-15 min avant", color: COLORS.live, values: rv((r) => r.live?.by_question_time?.["1-15 min"]?.brier_gain_vs_margin_rule) },
       { name: "16-30 min", color: COLORS.live2, values: rv((r) => r.live?.by_question_time?.["16-30 min"]?.brier_gain_vs_margin_rule) },
       { name: "31-60 min", color: COLORS.live3, values: rv((r) => r.live?.by_question_time?.["31-60 min"]?.brier_gain_vs_margin_rule) },
