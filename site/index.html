@@ -99,6 +99,12 @@
     .tl-change .conn { margin: 6px 0; }
     .conn { padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
     .c-loss { display: block; margin-top: 4px; font-size: .78rem; color: var(--muted); }
+    .punct { margin: 8px 0 2px; }
+    .plegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 2px; }
+    .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+    .pbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--soft); margin: 4px 0; max-width: 360px; }
+    .pseg { display: block; height: 100%; } .p-ok { background: var(--low); } .p-5 { background: var(--mid); opacity: .55; }
+    .p-15 { background: var(--high); opacity: .8; } .p-x { background: var(--fg); opacity: .75; }
     .sum { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .9rem; }
     .sum div + div { margin-top: 2px; }
     .alert { margin: 6px 0 2px; padding: 7px 10px; border-radius: 8px; font-size: .88rem; color: var(--fg); line-height: 1.4; }
@@ -165,6 +171,7 @@
       <summary>Comment c'est calculé</summary>
       <ul class="plain">
         <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
+        <li>Ponctualité d'un train : ce qui lui est arrivé à votre gare ces 4 dernières semaines (les jours récents comptent davantage). Avec peu de passages observés, l'estimation s'appuie sur les autres trains de la même ligne à cette gare.</li>
         <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct et les alertes SNCF de vos deux trains.</li>
         <li>Plus tôt, un second modèle, réentraîné chaque nuit sur les correspondances des 4 dernières semaines, tient compte de la gare, des deux trains, de l'heure, du jour et de la marge. Il n'est utilisé que s'il fait mieux, sur des jours qu'il n'a pas vus, que la simple part de correspondances ratées pour la même marge et le même type de train (11 % en moyenne) ; sinon c'est cette part qui est affichée.</li>
         <li>Les alertes SNCF du jour (suppressions, retards, travaux, grèves…) sont affichées sur les trains concernés. Plus d'une heure avant, une suppression annoncée porte le risque de la correspondance à au moins 68 % : c'est la part de correspondances ratées observée dans ce cas ; dans l'heure, le modèle jour même tient compte lui-même des alertes (suppression, retard annoncé et sa durée, travaux, incident…).</li>
@@ -184,7 +191,7 @@
         <dt>Fiabilité</dt><dd>Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés. Avec plusieurs correspondances, les chances se multiplient : 90 % × 90 % ≈ 81 %. Sous la pastille, « ≈ +24 min en moyenne » : le temps que les correspondances ratées vous font perdre en moyenne (chance de rater chacune × retard jusqu'au train suivant). Le détail du trajet donne la chance de chaque correspondance, le train suivant si vous la ratez, et signale la plus pénalisante.
           <span class="low">Fiable</span> : 90 % et plus · <span class="mid">Assez fiable</span> : 75 à 90 % · <span class="high">Risqué</span> : moins de 75 %.
           Dans l'heure qui précède la correspondance, le calcul utilise les retards en direct et les alertes SNCF de vos trains ; plus tôt, ce qui s'est passé ces dernières semaines dans la même gare, avec les mêmes trains, à la même heure.</dd>
-        <dt>Direct</dt><dd>Pas de correspondance, donc rien à rater. Cela ne dit pas si le train sera à l'heure.</dd>
+        <dt>Direct</dt><dd>Pas de correspondance, donc rien à rater. Dessous : comment ce train est arrivé à votre gare ces 4 dernières semaines (« à l'heure » = moins de 5 min de retard ; « 15 min+ » = 15 min de retard ou plus, ou supprimé).</dd>
       </dl>
       <p class="muted small">Touchez un trajet pour voir chaque correspondance en détail.</p>
     </dialog>

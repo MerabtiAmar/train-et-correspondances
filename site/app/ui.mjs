@@ -1,6 +1,7 @@
 import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
+import { lookup, pctText, punctBasis, punctLine, punctSentence, shardOf, shares } from "./punctuality.mjs";
 import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
@@ -13,7 +14,7 @@ const clock = (epoch) => hhmmFmt.format(new Date(epoch * 1000));
 const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}${m >= 1440 ? " (J+1)" : ""}`;
 const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 
-const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, from: null, to: null, when: "now", journeys: [] };
+const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, punct: { meta: null, shards: {} }, from: null, to: null, when: "now", journeys: [] };
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -80,6 +81,28 @@ async function loadAlerts() {
   state.alerts = indexAlerts(decodeFeed(await res.arrayBuffer()));
   state.alertsAt = nowS();
   return state.alerts;
+}
+
+/** Punctuality of the trains of `list` (punctuality.mjs): the meta file once, then the shards of
+ *  their train numbers. Resolves true when something new arrived (the results are redrawn). */
+const punctMeta = () => (state.punctMetaP ??= fetch("model/punctuality.json").then((r) => (r.ok ? r.json() : null), () => null));
+
+async function loadPunctuality(list) {
+  const meta = await punctMeta();
+  if (!meta) return false;
+  const fresh = !state.punct.meta;
+  state.punct.meta = meta;
+  const need = [...new Set(list.flatMap((j) => j.legs.map((l) => shardOf(meta, l.trip.train))))].filter((k) => !(k in state.punct.shards));
+  await Promise.all(need.map((k) => fetch(`model/punctuality/${k}.json`)
+    .then((r) => (r.ok ? r.json() : {}), () => ({}))
+    .then((d) => { state.punct.shards[k] = d; })));
+  return fresh || need.length > 0;
+}
+
+/** Punctuality of a ride at the station where the traveller gets off (null: not loaded yet). */
+function punctOf(leg) {
+  const { meta, shards } = state.punct;
+  return lookup(meta, shards, leg.trip.train, leg.trip.stops[leg.to].uic, leg.trip.category);
 }
 
 async function loadFeed() {
@@ -175,6 +198,7 @@ async function search(ev) {
     renderJourneys();
     loadFeed().then(renderJourneys).catch(() => show("live-status", "Retards en direct indisponibles : horaires prévus seulement."));
     loadAlerts().then(renderJourneys).catch(() => {}); // alerts are a plus: the page works without them
+    loadPunctuality(journeys).then((fresh) => fresh && renderJourneys()).catch(() => {});
   } catch (e) {
     show("results", el("p", { class: "warn" }, `Impossible de chercher : ${e.message}.`));
   }
@@ -325,9 +349,9 @@ function journeyCard(j, later, tl, now) {
         "data-tip": across ? `Pas de train SNCF : ${across.mode}, environ ${across.min} min attente comprise (pire cas de l'heure), d'après les horaires prévus d'Île-de-France Mobilités. Pas de prévision de retard pour ces transports.`
           : direct && cancelled ? "Une alerte SNCF annonce ce train supprimé (peut-être seulement sur une partie du parcours) : vérifiez avant de partir. Le détail du trajet donne le texte de l'alerte."
           : oneTrain ? "Un seul train, donc pas de correspondance entre trains. Le métro ou le RER est compté au pire cas de l'heure, avec 5 min de marge avant le train."
-            : direct ? "Sans correspondance : rien à rater. Cela ne dit pas si le train sera à l'heure."
+            : direct ? `Sans correspondance : rien à rater.${punctOf(first) ? ` ${punctSentence(punctOf(first), stationName(to))}` : ""}`
             : `Environ ${Math.round(100 * j.reliability)} chances sur 100 d'avoir ${n === 1 ? "votre correspondance" : `vos ${n} correspondances`}, ${anyLive ? "d'après les retards en direct de vos trains" : j.connections.some((c) => c.source === "model") ? "d'après les correspondances des dernières semaines (même gare, mêmes trains, même heure, même marge)" : "d'après les correspondances semblables (même marge, même type de train) des dernières semaines"}.${n > 1 ? ` Une par une : ${j.connections.map((c) => `${stationName(c.uic)} ${chance(c)} %`).join(", ")}.` : ""}`,
-      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`), lossLine(j, tl))));
+      }, across || direct ? label : `${label} · ${Math.round(100 * j.reliability)} %`), direct && !across ? punctSpan(first) : lossLine(j, tl))));
   card.classList.toggle("alerted", cancelled);
   return card;
 }
@@ -367,6 +391,28 @@ function alertBox(a) {
     el("strong", {}, `⚠ Alerte SNCF · ${a.label}`), text ? el("div", {}, text) : "");
 }
 
+/** "à l'heure 83 % · 15 min+ 8 %" under the pill of a direct journey. */
+function punctSpan(leg) {
+  const d = punctOf(leg);
+  if (!d) return "";
+  return el("span", { class: "c-loss", "data-tip": punctSentence(d, stationName(leg.trip.stops[leg.to].uic)) }, punctLine(d));
+}
+
+/** Under each ride: how this train arrived at the traveller's station these last 4 weeks, as a
+ *  bar (on time, 5-15 min late, 15 min or more, cancelled) with its legend and its basis. */
+function punctBox(leg) {
+  const d = punctOf(leg);
+  if (!d) return "";
+  const s = shares(d);
+  const parts = [["p-ok", s.onTime, "à l'heure"], ["p-5", s.late5, "5 à 15 min"], ["p-15", s.late15, "15 min ou plus"], ["p-x", s.cancelled, "supprimé"]];
+  return el("div", { class: "punct" },
+    el("div", { class: "small" }, el("strong", {}, `Ponctualité à ${stationName(leg.trip.stops[leg.to].uic)}`), " · ces 4 dernières semaines"),
+    el("div", { class: "pbar", role: "img", "aria-label": parts.map(([, x, label]) => `${label} ${pctText(x)}`).join(", ") },
+      parts.map(([cls, x, label]) => (x >= 0.005 ? el("span", { class: `pseg ${cls}`, style: `width:${(100 * x).toFixed(1)}%`, title: `${label} : ${pctText(x)}` }) : ""))),
+    el("div", { class: "plegend small" }, parts.map(([cls, x, label]) => el("span", {}, el("span", { class: `pdot ${cls}` }), `${label} ${pctText(x)}`))),
+    el("div", { class: "muted small" }, `${punctBasis(d).charAt(0).toUpperCase()}${punctBasis(d).slice(1)}. « À l'heure » : moins de 5 min de retard.`));
+}
+
 function planB(text) {
   return el("div", { class: "planb" }, el("strong", {}, "Si vous la ratez : "), text);
 }
@@ -402,7 +448,7 @@ function journeyDetails(j, later, tl, now) {
       el("div", { class: "tl-body" }, el("strong", {}, trainTag(leg.trip)),
         terminus !== b.uic ? ` direction ${stationName(terminus)}` : "", ` · ${duration(arr(b) - dep(a))}`,
         live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "",
-        tripAlerts(state.alerts, leg.trip).map(alertBox))));
+        tripAlerts(state.alerts, leg.trip).map(alertBox), punctBox(leg))));
     rows.push(stop("arr", arr(b), b.uic, i === j.legs.length - 1 && !j.endWalk ? "arrivée" : ""));
     const c = j.connections[i];
     if (!c) return;

@@ -36,8 +36,9 @@ from tc.learn.connections_sameday import pair_state
 from tc.learn.evaluate import CALIBRATION_GROUPS, day_groups, fit_isotonic
 from tc.learn.metrics import auc, brier, ece
 from tc.learn.plan_model import passes_gate, train_and_export, with_basic_features
+from tc.learn.punctuality import write as write_punctuality
 from tc.learn.sameday import passed_stops
-from tc.learn.site_data import write_all
+from tc.learn.site_data import latest_static, write_all
 from tc.learn.table import booking_horizon, build_table
 
 FEATURES = [
@@ -243,6 +244,8 @@ def main() -> int:
     # three days: between midnight and the next nightly run, 'tomorrow' is already published
     days = [today + timedelta(days=k) for k in range(3)]
     sizes = write_all(args.data, args.out, days, all_pairs)
+    punct = write_punctuality(table, latest_static(args.data), days, args.out)
+    sizes["model/punctuality*"] = sum(punct.values())
     print("site data:", {k: f"{v // 1024} KB" for k, v in sizes.items()})
     size = (args.out / "model" / "connection.json").stat().st_size
     print(

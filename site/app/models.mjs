@@ -214,7 +214,8 @@ const panel = (title, ...content) => el("div", { class: "panel" }, typeof title 
 
 async function load() {
   const get = (f) => fetch(`model/${f}?t=${Date.now()}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
-  const [history, monitoring] = await Promise.all([get("history.json"), get("monitoring.json")]);
+  const [history, monitoring, punct] = await Promise.all([get("history.json"), get("monitoring.json"), get("punctuality.json")]);
+  state.punct = punct;
   state.history = history?.runs ?? [];
   state.days = monitoring?.entries ?? [];
   state.checkedAt = new Date();
@@ -235,6 +236,21 @@ function card(title, status, big, bigLabel, rows, foot) {
     big ? el("div", { class: "biglabel" }, bigLabel) : "",
     el("dl", {}, rows.map(([k, v, tip]) => [el("dt", tip ? { title: tip } : {}, k), el("dd", {}, v)])),
     foot ? el("p", { class: "note" }, foot) : "");
+}
+
+/** Train punctuality per station (tc.learn.punctuality): announced vs observed on held-out days. */
+function punctCard(ho) {
+  if (!ho?.events) return "";
+  const row = (label, e, tip) => [label, `annoncé ${pct(e.predicted)} · observé ${pct(e.observed)} · écart ${pts(e.ece)}`, tip];
+  return card("Ponctualité des trains", el("span", { class: "pill ok" }, "En ligne"),
+    signed(ho.gain_vs_line), "d'erreur en moins que la moyenne de la ligne (relatif)",
+    [
+      row("Retard de 5 min ou plus, ou supprimé", ho.events.late_5, "Part annoncée en moyenne, part observée, et écart de calibration (écart moyen par tranche de risque)."),
+      row("15 min ou plus, ou supprimé", ho.events.late_15),
+      row("Supprimé", ho.events.cancelled),
+      ["Évalué sur", `${dayLabel(ho.days[0])} → ${dayLabel(ho.days.at(-1))} · ${num(ho.stops / 1e3, 0)} k arrivées en gare`],
+    ],
+    "Affichée sous chaque trajet direct et dans le détail de chaque train : ce qui est arrivé à ce train dans cette gare ces 4 dernières semaines. Évaluée sur les 4 derniers jours, mis de côté.");
 }
 
 function render() {
@@ -264,7 +280,8 @@ function render() {
     card("Jour même (moins d'1 h avant)", el("span", { class: "pill ok" }, "En ligne"),
       signed(live["1-15 min"]?.brier_gain_vs_margin_rule), "d'erreur en moins que la règle de la marge, à 1-15 min (relatif)",
       Object.entries(live).map(([k, v]) => [`À ${k.replace(" min", " min")}`, `${signed(v.brier_gain_vs_margin_rule)} · écart ${pts(v.ece)} · AUC ${auc(v.auc)}`]),
-      "Comparé à la règle de la marge (part ratée pour la même marge). Utilise les retards en direct et, depuis le 12/12, les alertes SNCF."),
+      "Comparé à la règle de la marge (part ratée pour la même marge). Utilise les retards en direct et, depuis le 11/12, les alertes SNCF."),
+    punctCard(state.punct?.held_out),
     day ? card(`Contrôle du ${dayLabel(day.day)}`, el("span", { class: "pill neutral" }, "jour jamais vu"),
       pct(day.missed_rate), "des correspondances ratées",
       [
