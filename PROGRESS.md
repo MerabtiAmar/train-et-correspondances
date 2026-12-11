@@ -20,7 +20,6 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
    site/app/analytics.mjs. Then usability tests over the holidays (docs/interviews/).
 2. ~12-14: 4-week review of the booking models; watch modeles.html (holidays from 12-19).
 3. Later: pages per train (SEO), .ics, IDFM real time once the site has users.
-
 ## Open questions
 - Collector memory peak 462 MB / 768 MB (watch); HF token scope; workers.dev shows e-mail prefix.
 - Legal page uses the LCEN anonymity option (publisher not named): owner may prefer a name.
