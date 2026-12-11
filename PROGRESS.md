@@ -21,6 +21,5 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
 1. Check the first nightly with alert features (modeles.html, live AUC 31-60 min ~0.83 expected).
    ~12-14: 4-week review of the booking models (alerts not used there: < 24 h ahead only).
 2. Watch modeles.html (holidays from 12-19); usability tests and owner interviews (docs/interviews/).
-
 ## Open questions
 - Collector memory peak 462 MB / 768 MB (watch); HF token scope; workers.dev shows e-mail prefix.
