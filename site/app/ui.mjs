@@ -1,4 +1,5 @@
 import { indexAlerts, tripAlerts } from "./alerts.mjs";
+import { startAnalytics } from "./analytics.mjs";
 import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
 import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
@@ -597,3 +598,4 @@ function rawTimetableShape(tl) {
 }
 
 init();
+startAnalytics();

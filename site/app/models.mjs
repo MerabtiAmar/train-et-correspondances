@@ -3,6 +3,8 @@
 // day they never saw), both written by the nightly job (tc.learn.monitor). Plain SVG charts, no
 // dependency.
 
+import { startAnalytics } from "./analytics.mjs";
+
 const SVG = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 10 * 60 * 1000;
@@ -382,4 +384,7 @@ function init() {
   load();
 }
 
-if (typeof document !== "undefined") init();
+if (typeof document !== "undefined") {
+  init();
+  startAnalytics();
+}

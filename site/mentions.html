@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mentions légales et confidentialité — Train &amp; Correspondances</title>
+  <meta name="description" content="Éditeur, hébergeur, sources des données, et ce que le site fait (et ne fait pas) de vos données.">
+  <style>
+    :root { --bg: #f6f6f3; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #141513; --fg: #ececea; --muted: #a3a39d; --card: #1d1e1b; --accent: #4fc49b; --line: #33342f; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+    a { color: var(--accent); }
+    h1 { font-size: 1.5rem; line-height: 1.2; margin: 10px 0 4px; }
+    h2 { font-size: 1.1rem; margin: 26px 0 8px; }
+    p, ul { margin: 0 0 10px; }
+    li { margin-bottom: 6px; }
+    .muted { color: var(--muted); }
+    .small { font-size: .85rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-top: 12px; }
+    .card dl { margin: 0; }
+    .card dt { font-weight: 600; margin-top: 10px; }
+    .card dt:first-child { margin-top: 0; }
+    .card dd { margin: 2px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="small"><a href="./">← Retour à la recherche</a></p>
+    <h1>Mentions légales et confidentialité</h1>
+    <p class="muted">Dernière mise à jour : 11 décembre 2026.</p>
+
+    <h2 id="mentions">Mentions légales</h2>
+    <div class="card">
+      <dl>
+        <dt>Éditeur</dt>
+        <dd>Site édité à titre non professionnel par un particulier, dans le cadre d'un projet étudiant indépendant. Comme le permet la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN) pour les éditeurs non professionnels, son identité n'est pas publiée ici ; les éléments permettant de l'identifier sont détenus par l'hébergeur.</dd>
+        <dt>Contact</dt>
+        <dd>En ouvrant un ticket sur le <a href="https://github.com/MerabtiAmar/train-et-correspondances/issues">dépôt public du projet</a>.</dd>
+        <dt>Hébergeur</dt>
+        <dd>Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, États-Unis — +1 (650) 319-8930 — <a href="https://www.cloudflare.com/">cloudflare.com</a>.</dd>
+        <dt>Indépendance</dt>
+        <dd>Projet indépendant, non affilié à SNCF Voyageurs, à SNCF Réseau, à Île-de-France Mobilités ni à transport.data.gouv.fr. Le site ne vend pas de billets.</dd>
+        <dt>Responsabilité</dt>
+        <dd>Les risques affichés sont des estimations statistiques calculées à partir des retards passés et en direct. Ils ne garantissent ni l'horaire d'un train ni une correspondance, et ne constituent pas une assurance. Vérifiez les informations officielles (SNCF Connect, affichage en gare) avant de voyager.</dd>
+      </dl>
+    </div>
+
+    <h2 id="donnees-ouvertes">Sources des données et licences</h2>
+    <div class="card">
+      <ul>
+        <li>Horaires, retards et alertes des trains : Données SNCF Voyageurs, licence ODbL, diffusées par <a href="https://transport.data.gouv.fr/">transport.data.gouv.fr</a>. L'archive des retards constituée par ce projet est publiée librement sous la même licence : <a href="https://huggingface.co/datasets/AmarMerabti/train-correspondances-gtfs-rt">jeu de données sur Hugging Face</a>.</li>
+        <li>Correspondances en Île-de-France : contient des informations des <a href="https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/offre-horaires-tc-gtfs-idfm">horaires prévus des transports en commun d'Île-de-France (GTFS Datahub)</a>, présentement mises à disposition aux conditions de la « <a href="https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm">Licence Mobilités</a> ». Les temps de traversée qui en sont tirés sont publiés sous la même licence et téléchargeables librement sur ce site.</li>
+        <li>Méthode et code source : <a href="https://github.com/MerabtiAmar/train-et-correspondances">dépôt public du projet</a>. La qualité des modèles est suivie publiquement sur la page <a href="modeles.html">Suivi des modèles</a>.</li>
+      </ul>
+    </div>
+
+    <h2 id="confidentialite">Confidentialité</h2>
+    <div class="card">
+      <ul>
+        <li><strong>Ni compte, ni publicité, ni cookie.</strong> L'éditeur ne collecte aucune donnée personnelle et le site ne vous suit pas d'un site à l'autre.</li>
+        <li><strong>Vos recherches restent dans votre navigateur.</strong> Les trajets et les risques sont calculés sur votre appareil. Les gares choisies ne sont envoyées à aucun serveur : le site télécharge des fichiers communs à tous les visiteurs (horaires d'un jour, modèles, temps de traversée en Île-de-France).</li>
+        <li><strong>Trajets récents.</strong> Vos 4 derniers trajets sont gardés dans votre navigateur (stockage local) pour vous les proposer à nouveau. Ils ne quittent pas votre appareil ; vous pouvez les effacer en supprimant les données de ce site dans votre navigateur.</li>
+        <li><strong>Retards et alertes en direct.</strong> Votre navigateur les télécharge directement auprès de transport.data.gouv.fr, service public de l'État, qui reçoit alors, comme tout site web, votre adresse IP et le type de votre navigateur.</li>
+        <li><strong>Hébergement.</strong> Cloudflare reçoit les requêtes faites au site (adresse IP, navigateur) pour servir les pages et les protéger contre les attaques ; voir sa <a href="https://www.cloudflare.com/privacypolicy/">politique de confidentialité</a>.</li>
+        <li><strong>Mesure d'audience.</strong> Le site compte ses visites avec Cloudflare Web Analytics, sans cookie, sans stockage dans votre navigateur et sans empreinte de votre appareil : seulement des chiffres globaux (pages vues, pays, type d'appareil, temps de chargement). Ils servent à savoir si le site est utile et à quel point il est utilisé.</li>
+        <li><strong>Vos droits.</strong> L'éditeur ne détient aucune donnée vous concernant. Pour toute question, utilisez le contact ci-dessus ; vous pouvez aussi saisir la <a href="https://www.cnil.fr/">CNIL</a>.</li>
+      </ul>
+    </div>
+  </main>
+  <script type="module">
+    import { startAnalytics } from "./app/analytics.mjs";
+    startAnalytics();
+  </script>
+</body>
+</html>

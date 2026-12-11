@@ -23,6 +23,7 @@
     h3 { font-size: .95rem; margin: 0 0 6px; }
     p { margin: 0 0 8px; }
     .muted { color: var(--muted); } .small { font-size: .85rem; }
+    .foot { margin-top: 24px; }
     .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 16px; }
     .controls { display: flex; gap: 6px; flex-wrap: wrap; }
     .controls button { font: inherit; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
@@ -113,6 +114,7 @@
         <dd>Au réentraînement, chaque modèle est évalué sur les 4 derniers jours, mis de côté. Le contrôle quotidien évalue ensuite le modèle réellement publié sur la journée suivante, qu'il n'avait jamais vue : c'est la mesure la plus proche de ce que vit l'utilisateur.</dd>
       </dl>
     </details>
+    <p class="muted small foot">Données SNCF Voyageurs, licence ODbL. Projet indépendant, non affilié à la SNCF. <a href="./">Recherche de trajets</a> · <a href="mentions.html">Mentions légales et confidentialité</a>.</p>
   </main>
   <script type="module" src="app/models.mjs"></script>
 </body>
