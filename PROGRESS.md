@@ -17,9 +17,9 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
   timetables for 3 days, miss rates, IDF crossings; push -> Cloudflare. pytest all green, ruff clean.
 
 ## Next
-1. Watch modeles.html (holidays from 12-19); usability test with 3-5 people.
-2. ~2026-12-14: review both booking-time models on 4 weeks; add works/strikes from alert text.
-3. Owner interviews (docs/interviews/); later IDF real time (PRIM key) once the site is used.
+1. Alerts (docs/experiments/2026-12-11-alerts.md): same-day only, cancellations x7 missed; show
+   them on journeys, then same-day model features. ~12-14: 4-week review of the booking models.
+2. Watch modeles.html (holidays from 12-19); usability tests and owner interviews (docs/interviews/).
 
 ## Open questions
 - Collector memory peak 462 MB / 768 MB (watch); HF token scope; workers.dev shows e-mail prefix.
