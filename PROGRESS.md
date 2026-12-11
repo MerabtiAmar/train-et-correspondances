@@ -11,13 +11,13 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
 - **site (Cloudflare Worker `train-correspondances`, `site/`)**: RAPTOR (any number of changes,
   walks, IDF crossings from the IDFM GTFS, IDF-only stations; ADR 0008-0010); reliability per
   connection, plan B + time lost; live SNCF alerts; punctuality bar per ride; legal notice and
-  privacy page `mentions.html`; Cloudflare Web Analytics wired but OFF (ADR 0015).
+  privacy page `mentions.html`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015).
 - nightly GitHub Actions `nightly-model` (03:41 UTC + 10:17 backup): monitor, retrain (28 days),
   timetables for 3 days, miss rates, punctuality, IDF crossings; push -> Cloudflare. pytest green.
 
 ## Next
-1. Owner: create the site in Cloudflare Web Analytics, give the token -> `ANALYTICS_TOKEN` in
-   site/app/analytics.mjs. Then usability tests over the holidays (docs/interviews/).
+1. Usability tests over the holidays (docs/interviews/); visits in the owner's Cloudflare
+   dashboard (Web Analytics), token in site/app/analytics.mjs.
 2. ~12-14: 4-week review of the booking models; watch modeles.html (holidays from 12-19).
 3. Later: pages per train (SEO), .ics, IDFM real time once the site has users.
 ## Open questions
