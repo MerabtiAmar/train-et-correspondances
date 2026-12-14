@@ -3,7 +3,7 @@ import { startAnalytics } from "./analytics.mjs";
 import { ALERTS_URL, arrivalsAt, busiestStations, connections, decodeFeed, FEED_URL, prepare, runState } from "./core.mjs";
 import { dotKey, dots, el, icon, show } from "./dom.mjs";
 import { calendar, googleLink, journeyEvents, journeySummary, saveIcs, trainPage } from "./ics.mjs";
-import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
+import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, uicsOf, withLinks } from "./plan.mjs";
 import { freq, lookup, punctBasis, punctLine, punctSentence, shardOf, tenths } from "./punctuality.mjs";
 
 // Search page (index.html). Words and look: docs/DESIGN.md.
@@ -21,6 +21,8 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const state = { spec: null, rates: null, stations: {}, areas: {}, access: {}, tables: {}, index: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, punct: { meta: null, shards: {} }, from: null, to: null, when: "now", journeys: [] };
 
 const stationName = (uic) => state.stations[uic]?.[0] ?? state.areas[uic]?.[1] ?? `Gare ${uic}`;
+// a searched place in a field: "Paris (toutes les gares)" for a city, else the station
+const fieldText = (s) => (s ? (s.city ? `${s.name} (toutes les gares)` : s.name) : "");
 
 // ---- data ----------------------------------------------------------------------------------
 
@@ -115,14 +117,16 @@ function stationField(key) {
   let active = -1;
   const pick = (s) => {
     state[key] = s;
-    input.value = s.name;
+    input.value = fieldText(s);
     list.hidden = true;
     if (key === "from" && !state.to) $("to").focus();
   };
   const render = () => {
+    // a city first: the site then picks its station that suits the journey
     list.replaceChildren(...options.map((s, i) =>
-      el("li", { role: "option", class: i === active ? "active" : "", "aria-selected": i === active, onmousedown: (e) => { e.preventDefault(); pick(s); } },
-        el("span", {}, s.name), el("span", { class: "muted small" }, s.idf ? s.lines : `${s.weight} trains/jour`))));
+      el("li", { role: "option", class: `${i === active ? "active" : ""}${s.city ? " city" : ""}`, "aria-selected": i === active, onmousedown: (e) => { e.preventDefault(); pick(s); } },
+        s.city ? el("span", {}, el("strong", {}, s.name), " · toutes les gares") : el("span", {}, s.name),
+        el("span", { class: "muted small" }, s.city ? `${s.uics.length} gares` : s.idf ? s.lines : `${s.weight} trains/jour`))));
     list.hidden = !options.length;
   };
   input.addEventListener("input", () => {
@@ -150,7 +154,7 @@ function stationField(key) {
 
 function setStation(key, s) {
   state[key] = s;
-  $(key).value = s?.name ?? "";
+  $(key).value = fieldText(s);
 }
 
 // ---- search --------------------------------------------------------------------------------
@@ -168,8 +172,11 @@ const notice = (text) => show("results", el("p", { class: "banner" }, text));
 
 async function search(ev) {
   ev?.preventDefault();
-  if (!state.from || !state.to) return notice("Choisissez une gare de départ et une gare d'arrivée dans la liste proposée.");
-  if (state.from.uic === state.to.uic) return notice("Le départ et l'arrivée sont la même gare.");
+  if (!state.from || !state.to) return notice("Choisissez une ville ou une gare de départ et d'arrivée dans la liste proposée.");
+  const [from, to] = [uicsOf(state.from), uicsOf(state.to)];
+  if (from.some((u) => to.includes(u))) {
+    return notice(state.from.city || state.to.city ? "Le départ et l'arrivée sont dans la même ville : choisissez une gare précise dans la liste." : "Le départ et l'arrivée sont la même gare.");
+  }
   if (state.from.idf && state.to.idf) {
     return notice("Ces deux gares ne sont desservies que par le métro, le RER, le Transilien ou le tram. Ce site calcule les trajets en train SNCF : pour ce trajet, consultez Île-de-France Mobilités.");
   }
@@ -186,8 +193,8 @@ async function search(ev) {
       if (!access) throw new Error("temps de trajet en Île-de-France pas encore publiés pour ce jour");
       tl = withLinks(tl, accessLinks(access, [state.from.uic, state.to.uic]));
     }
-    const journeys = plan(tl, state.from.uic, state.to.uic, after, 6);
-    state.journeys = { tl, list: journeys, label };
+    const journeys = plan(tl, from, to, after, 6);
+    state.journeys = { tl, list: journeys, label, from: state.from, to: state.to };
     renderJourneys();
     loadFeed().then(renderJourneys).catch(() => show("live-status", "Retards en direct indisponibles : horaires prévus seulement."));
     loadAlerts().then(renderJourneys).catch(() => {}); // alerts are a plus: the page works without them
@@ -198,8 +205,8 @@ async function search(ev) {
 }
 
 function renderJourneys() {
-  const { tl, list, label } = state.journeys;
-  const title = el("h2", {}, stationName(state.from.uic), el("span", { class: "arrow" }, " → "), stationName(state.to.uic));
+  const { tl, list, label, from, to } = state.journeys;
+  const title = el("h2", {}, from.name, el("span", { class: "arrow" }, " → "), to.name);
   if (!list.length) {
     return show("results", el("div", { class: "results-head" }, el("div", {}, title)),
       el("p", { class: "banner" }, "Aucun trajet au départ dans les 4 heures qui suivent. Essayez un autre moment de la journée."));
@@ -269,8 +276,7 @@ function withMissed(j, tl, done) {
   if (!m) {
     m = { plans: [], done: false, waiting: [] };
     missed.set(j.legs, m);
-    const last = j.legs[j.legs.length - 1];
-    const to = j.endWalk?.to ?? last.trip.stops[last.to].uic;
+    const to = uicsOf(state.journeys.to); // a city: any of its stations will do
     j.connections.forEach((_, i) => queue.push(() => {
       m.plans[i] = missedPlan(tl, j, i, to);
       if (i === j.connections.length - 1) {
@@ -321,6 +327,13 @@ function journeyCard(j, later, tl, now) {
     j.startWalk && `départ ${j.startWalk.mode} jusqu'à ${stationName(j.startWalk.to)}`,
     j.endWalk && `fin ${j.endWalk.mode} depuis ${stationName(j.endWalk.from)}`,
   ].filter(Boolean).join(" · ");
+  // a city was searched: say which of its stations the journey leaves from / arrives at
+  const { from: asked, to: wanted } = state.journeys;
+  const last = j.legs[j.legs.length - 1];
+  const startUic = across?.from ?? j.startWalk?.from ?? first?.trip.stops[first.from].uic;
+  const endUic = across?.to ?? j.endWalk?.to ?? last?.trip.stops[last.to].uic;
+  const ends = asked.city || wanted.city
+    ? el("span", { class: "j-where" }, stationName(startUic), el("span", { class: "arrow", "aria-label": "jusqu'à" }, " → "), stationName(endUic)) : "";
   const trains = across ? [el("span", { class: "train-tag" }, modeTitle(across.mode))]
     : j.legs.flatMap((l, i) => [i ? el("span", { class: "sep", "aria-label": "puis" }, "›") : "", trainBadge(l.trip)]);
   // the live feed already says "supprimé": no second flag for the same news
@@ -339,6 +352,7 @@ function journeyCard(j, later, tl, now) {
     } },
       el("span", { class: "j-times" }, minText(j.dep), el("span", { class: "arrow", "aria-label": "arrivée" }, "→"), minText(j.arr)),
       el("span", { class: "j-verdict" }, verdict(label, tone)),
+      ends,
       el("span", { class: "j-meta" }, meta),
       el("span", { class: "j-trains" }, trains, liveChip(live), alert),
       el("span", { class: "j-foot" }, outlook, el("span", { class: "j-more" }, "Détails", icon("chevron")))));

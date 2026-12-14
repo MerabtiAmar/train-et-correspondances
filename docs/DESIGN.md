@@ -39,3 +39,7 @@ away, never only in a hover tooltip.
 - Content column 720px (900px for result lists on desktop); touch targets >= 44px.
 - Explanations: a visible "?" button that opens the text in place (details element), or the help
   dialog; hover tooltips only repeat what is already on screen.
+- Station fields: a city first (« Paris · toutes les gares »), then its stations; the result
+  cards then say which station each journey uses (ADR 0020).
+- Fields that ask for a number from a document: a short visible hint (format + example), and
+  « Où le trouver ? » opening an illustrated guide in place (ADR 0020).

@@ -74,6 +74,107 @@ const out = { st: names("st pierre"), lyon: names("gare lyon"), evry: names("evr
 
 
 @needs_node
+def test_cities_group_the_stations_named_after_them(tmp_path):
+    stations = {
+        "1": ["Paris Est", 48.8768, 2.3592],
+        "2": ["Paris Gare de Lyon Hall 1 - 2", 48.8443, 2.3743],
+        "3": ["Valence Ville", 44.9282, 4.8930],
+        "4": ["Valence TGV Rhône-Alpes Sud", 44.9914, 4.9783],  # 10 km away: same city
+        "5": ["Valence d'Agen", 44.1100, 0.8900],  # another town, far away
+        "6": ["Nice-Ville", 43.7046, 7.2619],
+        "7": ["Nice Riquier", 43.7040, 7.2880],
+        "8": ["Clermont-Ferrand", 45.7790, 3.1000],
+        "9": ["Clermont la Pardieu", 45.7660, 3.1250],
+        "10": ["Le Mans", 47.9950, 0.1920],
+        "11": ["Le Creusot TGV", 46.7650, 4.4990],
+    }
+    trips = [[str(i), 0, [i - 1, -1, 480 + i]] for i in range(1, 12)]
+    trips += [["99", 0, [1, -1, 500]]] * 3  # Gare de Lyon busier than Paris Est
+    trips += [["98", 0, [7, -1, 500]]] * 3  # and Clermont-Ferrand than Clermont la Pardieu
+    tt = {"date": "20261202", "stations": list(stations), "cats": ["Train TER"], "trips": trips}
+    out = node(
+        """const idx = plan.stationIndex(input.stations, input.tt);
+const cities = Object.fromEntries(idx.filter((s) => s.city).map((s) => [s.name, plan.uicsOf(s)]));
+const out = { cities, first: plan.searchStations(idx, "paris")[0].uic, near: plan.nearestStation(idx, 48.85, 2.37).uic,
+  one: plan.uicsOf(idx.find((s) => s.uic === "1")),
+  names: ["Paris Gare de Lyon Hall 1 - 2", "Le Creusot TGV", "Mâcon - Loché TGV", "Nice-Ville", "Dijon",
+    "Saint-Gervais-les-Bains-Le Fayet"].map(plan.cityOf) };""",
+        tmp_path,
+        stations=stations,
+        tt=tt,
+    )
+    assert out["cities"] == {
+        "Paris": ["2", "1"],  # busiest first: the planner prefers it
+        "Valence": ["3", "4"],
+        "Nice": ["6", "7"],
+        "Clermont-Ferrand": ["8", "9"],  # "Clermont la Pardieu" is in Clermont-Ferrand
+    }
+    assert out["first"] == "@paris"  # the city comes first in the suggestions
+    assert out["near"] == "2"  # never a city
+    assert out["one"] == ["1"]
+    assert out["names"] == [
+        "Paris",
+        "Le Creusot",
+        "Mâcon",
+        "Nice",
+        "Dijon",
+        "Saint-Gervais-les-Bains",
+    ]
+
+
+@needs_node
+def test_plan_from_and_to_a_city_picks_its_stations(tmp_path):
+    est, lyon, dijon, porte = "87113001", "87686006", "87713040", "87713412"
+    stations = {
+        est: ["Paris Est", 48.8768, 2.3592],
+        lyon: ["Paris Gare de Lyon", 48.8443, 2.3743],
+        dijon: ["Dijon", 47.3233, 5.0273],
+        porte: ["Dijon Porte Neuve", 47.3260, 5.0480],
+    }
+    idf = {
+        "stations": [est, lyon],
+        "links": [[0, 1, "en métro", [30] * 24], [1, 0, "en métro", [30] * 24]],
+    }
+    tt = {
+        "date": "20261202",
+        "stations": [est, lyon, dijon, porte],
+        "cats": ["TGV INOUI", "Train TER"],
+        "trips": [
+            [
+                "6703",
+                0,
+                [1, -1, 560, 3, 650, 652, 2, 656, -1],
+            ],  # Gare de Lyon -> Porte Neuve -> Dijon
+            ["17000", 1, [0, -1, 600, 1, 620, 622, 2, 760, -1]],  # Est -> Gare de Lyon -> Dijon
+        ],
+    }
+    out = node(
+        """const tl = plan.loadTimetable(input.tt, plan.stationTransfers(input.stations, input.idf));
+const fmt = (j) => [j.dep, j.arr, j.legs.map((l) => [l.trip.train, l.trip.stops[l.from].uic, l.trip.stops[l.to].uic]), j.startWalk?.from ?? null];
+const ids = input.ids;
+const paris = [ids.lyon, ids.est], dijon = [ids.dijon, ids.porte];
+const out = { city: plan.plan(tl, paris, dijon, 480).map(fmt), station: plan.plan(tl, ids.est, dijon, 480).map(fmt),
+  porte: plan.plan(tl, paris, [ids.porte, ids.dijon], 480).map(fmt), same: plan.plan(tl, paris, [ids.est], 480).length };""",
+        tmp_path,
+        stations=stations,
+        idf=idf,
+        tt=tt,
+        ids={"est": est, "lyon": lyon, "dijon": dijon, "porte": porte},
+    )
+    # from Paris: straight from Gare de Lyon (no metro); the TGV goes on to Dijon, the busiest
+    # station of the city, after Porte Neuve; the TER is boarded at Gare de Lyon, not Paris Est
+    assert out["city"] == [
+        [560, 656, [["6703", lyon, dijon]], None],
+        [622, 760, [["17000", lyon, dijon]], None],
+    ]
+    # from Paris Est only: the metro to Gare de Lyon first (30 + 5 min)
+    assert out["station"][0] == [525, 656, [["6703", lyon, dijon]], est]
+    # Porte Neuve first in the list: get off there
+    assert out["porte"][0] == [560, 650, [["6703", lyon, porte]], None]
+    assert out["same"] == 0
+
+
+@needs_node
 def test_paris_midnight_winter_and_summer(tmp_path):
     out = node(
         'const out = [plan.parisMidnight("20261202"), plan.parisMidnight("20260715")];', tmp_path

@@ -209,13 +209,24 @@ function renderRecent() {
     el("p", { class: "recent-sum" }, recentSentence(days))));
 }
 
+/** "Où le trouver ?": the guide under the number field, opened on demand (and when the number
+ *  is missing or unknown). */
+function showHelp(open) {
+  $("n-help").hidden = !open;
+  $("n-help-toggle").setAttribute("aria-expanded", String(open));
+}
+
 async function init() {
   startAnalytics();
+  $("n-help-toggle").addEventListener("click", () => showHelp($("n-help").hidden));
   $("find").addEventListener("submit", (e) => {
     e.preventDefault();
     const n = trainNumberOf($("n").value);
     if (n) location.search = `?n=${n}`;
-    else $("status").textContent = "Entrez le numéro du train : des chiffres, par exemple 6611.";
+    else {
+      $("status").textContent = "Entrez le numéro du train : des chiffres, par exemple 6611.";
+      showHelp(true);
+    }
   });
   const params = new URLSearchParams(location.search);
   const n = trainNumberOf(params.get("n"));
@@ -245,7 +256,7 @@ async function init() {
   }
   const known = first || state.recent?.[n] || state.punct?.[n];
   $("status").textContent = known ? "" : `Aucun train n° ${n} dans les horaires d'aujourd'hui et des 2 jours suivants, ni ces 4 dernières semaines. Vérifiez le numéro sur votre billet.`;
-  if (!known) return;
+  if (!known) return showHelp(true);
   renderRecent();
   if (!first) {
     $("subtitle").textContent = "Ne circule pas aujourd'hui ni les 2 jours suivants (horaires publiés).";

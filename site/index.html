@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Train &amp; Correspondances : vais-je avoir ma correspondance ?</title>
+  <title>Train &amp; Correspondances : vérifiez vos correspondances de train</title>
   <meta name="description" content="Trouvez votre trajet en train et voyez le risque de rater chaque correspondance, avec les retards SNCF en temps réel.">
   <link rel="preload" href="fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/atkinson-hyperlegible-mono.woff2" as="font" type="font/woff2" crossorigin>
@@ -25,14 +25,14 @@
   </header>
 
   <main class="wide">
-    <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
-    <p class="lead">Cherchez un trajet en train : pour chaque correspondance, vous voyez combien de fois elle est ratée, d'après les retards SNCF.</p>
+    <h1>Vérifiez vos correspondances de train</h1>
+    <p class="lead">Cherchez un trajet. Pour chaque changement de train, vous voyez le risque de rater le train suivant, d'après les retards SNCF.</p>
 
     <form id="trip-form" class="card search" autocomplete="off">
       <div class="row">
         <div class="field">
           <label for="from">Départ</label>
-          <input id="from" placeholder="Gare ou ville de départ" aria-autocomplete="list" aria-controls="from-list">
+          <input id="from" placeholder="Ville ou gare, par exemple Paris" aria-autocomplete="list" aria-controls="from-list">
           <ul id="from-list" class="suggest" role="listbox" hidden></ul>
         </div>
         <button id="near" class="btn icon-only" type="button" title="Gare la plus proche de moi" aria-label="Gare la plus proche de moi"></button>
@@ -40,7 +40,7 @@
       <div class="row">
         <div class="field">
           <label for="to">Arrivée</label>
-          <input id="to" placeholder="Gare ou ville d'arrivée" aria-autocomplete="list" aria-controls="to-list">
+          <input id="to" placeholder="Ville ou gare, par exemple Dijon" aria-autocomplete="list" aria-controls="to-list">
           <ul id="to-list" class="suggest" role="listbox" hidden></ul>
         </div>
         <button id="swap" class="btn icon-only" type="button" title="Inverser départ et arrivée" aria-label="Inverser départ et arrivée"></button>
@@ -70,6 +70,7 @@
       <summary>Comment c'est calculé</summary>
       <ul class="plain">
         <li>Les horaires viennent des données ouvertes de la SNCF, les retards et les suppressions de son flux en temps réel (mis à jour chaque minute).</li>
+        <li>Si vous choisissez une ville (par exemple « Paris, toutes les gares »), le site cherche depuis toutes ses gares et choisit pour chaque trajet celle qui convient : le nom de la gare est écrit sur le trajet.</li>
         <li>La ponctualité d'un train, c'est ce qui lui est arrivé à votre gare ces 4 dernières semaines.</li>
         <li>Le risque de rater une correspondance : dans l'heure qui précède, d'après les retards en direct de vos deux trains ; plus tôt, d'après les correspondances semblables des dernières semaines (même gare, mêmes trains, même heure).</li>
         <li>On compte 3 minutes pour changer de quai et au moins 5 minutes de marge par correspondance. Pour changer de gare à Paris ou en Île-de-France, le trajet en métro, en RER ou à pied est compté, attente comprise.</li>

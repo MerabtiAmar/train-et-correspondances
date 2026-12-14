@@ -11,10 +11,10 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   walks, IDF crossings from the IDFM GTFS, IDF-only stations; ADR 0008-0010); reliability per
   connection, plan B + time lost; live SNCF alerts; punctuality per ride; legal notice and
   privacy page `mentions`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015); page per
-  train `/train?n=` + sitemap.xml (ADR 0017); calendar export .ics / Google Agenda (ADR 0018);
-  design overhaul 12-14 (ADR 0019, docs/DESIGN.md): plain words, ten dots, shared nav, one CSS.
+  train `/train?n=` + sitemap.xml (ADR 0017); .ics / Google Agenda (ADR 0018); design overhaul
+  (ADR 0019, docs/DESIGN.md); search by city + « Où le trouver ? » train number guide (ADR 0020).
 - nightly `nightly-model` (03:41 + 10:17 UTC, skips days without new data): monitor, retrain, 3 d
-  timetables, punctuality, IDF crossings; push -> Cloudflare. pytest green (188).
+  timetables, punctuality, IDF crossings; push -> Cloudflare. pytest green (190).
 ## Next
 1. Owner: usability tests over the holidays (docs/interviews/). Google Search Console verified and
    sitemap sent 12-14 (owner's account): check indexed train pages and queries from ~12-28.

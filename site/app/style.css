@@ -162,6 +162,7 @@ input::placeholder { color: var(--ink-3); }
 .suggest li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 11px 12px; border-radius: 6px; cursor: pointer; }
 .suggest li .small { color: var(--ink-3); white-space: nowrap; }
 .suggest li.active, .suggest li:hover { background: var(--accent-bg); }
+.suggest li.city { border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; }
 .status-line { margin: 10px 0 0; color: var(--ink-2); font-size: .9rem; }
 .status-line:empty { display: none; }
 #recent:not(:empty) { margin-top: 16px; }
@@ -189,6 +190,8 @@ input::placeholder { color: var(--ink-3); }
 .j-times .arrow { color: var(--ink-3); font-weight: 400; margin: 0 .3em; }
 .journey-head > .j-verdict { justify-self: end; text-align: right; }
 .j-meta { grid-column: 1 / -1; color: var(--ink-2); }
+.j-where { grid-column: 1 / -1; font-weight: 700; }
+.j-where .arrow { color: var(--ink-3); font-weight: 400; }
 .j-trains { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .train-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; background: var(--sunk); border: 1px solid var(--line); font-weight: 700; font-size: .9rem; white-space: nowrap; }
 .train-tag .mono { font-weight: 600; }
@@ -242,8 +245,26 @@ dialog.sheet .close { float: right; }
 @media (max-width: 719px) { dialog.sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: 85vh; } }
 
 /* ---- train page ------------------------------------------------------------------------------ */
-.find { display: flex; gap: 8px; align-items: flex-end; }
+.find { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .find .field { flex: 1; margin: 0; }
+.label-row { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; margin: 0 0 4px; }
+.label-row label { margin: 0; }
+.help-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px; border: none; background: none;
+  color: var(--accent); font: inherit; font-size: .875rem; font-weight: 700; cursor: pointer; }
+.help-link:hover { text-decoration: underline; }
+.help-link .q { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 50%; font-size: .75rem; line-height: 1; }
+.hint { font-size: .875rem; color: var(--ink-2); margin: 0 0 8px; }
+.field-help { flex: 1 1 100%; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.field-help h2 { font-size: 1.05rem; margin-bottom: 10px; }
+.field-help p { margin: 10px 0 0; }
+.ticket { max-width: 380px; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--sunk); font-size: .9rem; }
+.ticket .t-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
+.ticket .mono { margin-right: .4em; }
+.ticket mark { margin: 0 0 0 .2em; padding: 0 4px; border-radius: 4px; background: none; color: var(--ink); font-weight: 700; outline: 3px solid var(--accent); outline-offset: 1px; }
+.ticket .t-train { margin: 6px 0 2px; font-weight: 700; }
+.t-arrow { color: var(--accent); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.steps { margin: 14px 0 0; padding-left: 1.2em; }
+.steps li { margin: 6px 0; }
 .run-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }
 .run-head .mono { color: var(--ink-2); }
 .run-head h2 .arrow { color: var(--ink-3); font-weight: 400; }

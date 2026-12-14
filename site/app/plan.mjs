@@ -33,12 +33,64 @@ export function stationIndex(stations, tt, areas = []) {
     const [name, lat, lon] = stations[uic] ?? [`Gare ${uic}`, null, null];
     out.push({ uic, name, lat, lon, weight: w, norm: normalize(name), words: normalize(name).split(" ") });
   }
+  out.push(...cities(out));
   for (const [id, name, lat, lon, lines, calls] of areas) {
     // calls of metro / RER / tram a day, scaled to rank next to SNCF trains a day
     out.push({ uic: id, name, lat, lon, weight: Math.round(calls / 10), lines, idf: true, norm: normalize(name), words: normalize(name).split(" ") });
   }
   return out.sort((a, b) => b.weight - a.weight);
 }
+
+const CITY_KM = 15; // stations named after a city and this close to its busiest one belong to it
+
+/** City part of a station name: "Paris Gare de Lyon Hall 1 - 2" -> "Paris", "Le Creusot TGV" ->
+ *  "Le Creusot", "Mâcon - Loché TGV" -> "Mâcon", "Nice-Ville" -> "Nice",
+ *  "Saint-Gervais-les-Bains-Le Fayet" -> "Saint-Gervais-les-Bains". */
+export function cityOf(name) {
+  const words = name.replace(/-Ville\b/, " Ville").replace(/-(Le|La|Les) /, " $1 ").split(" ").filter(Boolean);
+  return /^(le|la|les)$/i.test(words[0]) && words.length > 1 ? `${words[0]} ${words[1]}` : words[0];
+}
+
+/** "All stations" entries: stations whose name starts with the same city, within 15 km of the
+ *  busiest one (Paris: its 8 terminals; Avignon: Centre and TGV; not Valence d'Agen nor the
+ *  airport of Lyon), when there are at least two. Searched as one place: the planner then picks
+ *  the station that suits the journey. */
+function cities(stations) {
+  const groups = new Map(); // city -> its stations
+  const longer = new Map(); // "clermont" -> stations of "clermont ferrand", "clermont de l oise"...
+  const push = (map, key, s) => (map.has(key) ? map.get(key).push(s) : map.set(key, [s]));
+  for (const s of stations) {
+    if (s.lat == null) continue;
+    const key = normalize(cityOf(s.name));
+    push(groups, key, s);
+    const words = key.split(" ");
+    for (let i = 1; i < words.length; i++) push(longer, words.slice(0, i).join(" "), s);
+  }
+  const heaviest = (list) => list.reduce((a, b) => (b.weight > a.weight ? b : a));
+  const out = [];
+  const merged = new Set();
+  for (const key of [...groups.keys()].sort((a, b) => a.length - b.length)) {
+    if (merged.has(key)) continue;
+    const list = groups.get(key);
+    const main = heaviest(list);
+    // "Clermont la Pardieu" and "Clermont la Rotonde" are in Clermont-Ferrand
+    const more = (longer.get(key) ?? []).filter((s) => haversineKm(main, s) <= CITY_KM);
+    more.forEach((s) => merged.add(normalize(cityOf(s.name))));
+    const near = [...list.filter((s) => haversineKm(main, s) <= CITY_KM), ...more].sort((a, b) => b.weight - a.weight);
+    if (near.length < 2) continue;
+    const top = heaviest(near);
+    const name = cityOf(top.name);
+    const norm = normalize(name);
+    out.push({
+      uic: `@${norm}`, name, city: true, uics: near.map((s) => s.uic), lat: top.lat, lon: top.lon,
+      weight: near.reduce((a, s) => a + s.weight, 0), norm, words: norm.split(" "),
+    });
+  }
+  return out;
+}
+
+/** Stations of a searched place: a city's stations (busiest first), or the station itself. */
+export const uicsOf = (place) => (place.city ? place.uics : [place.uic]);
 
 /** Up to `limit` stations whose words start with every word typed (accents, case, St/Saint ignored). */
 export function searchStations(index, query, limit = 8) {
@@ -59,7 +111,7 @@ export function nearestStation(index, lat, lon) {
   let bestD = Infinity;
   const k = Math.cos((lat * Math.PI) / 180);
   for (const s of index) {
-    if (s.lat == null) continue;
+    if (s.lat == null || s.city) continue;
     const d = (s.lat - lat) ** 2 + ((s.lon - lon) * k) ** 2;
     if (d < bestD) [best, bestD] = [s, d];
   }
@@ -206,24 +258,29 @@ export const minutesAt = (minutes, at) => (typeof minutes === "number" ? minutes
 /** RAPTOR rounds after boarding `first` at stop k0: the earliest arrival at `to` with 1, 2, ...
  *  trains. Each round only boards trains from stations reached earlier than ever before, by
  *  train or by changing station on foot / by metro just after; a journey may end with such a
- *  change (e.g. RER to the airport). `origin` (the searched station) is never reached again. */
-function raptorFrom(tl, first, k0, to, maxTrips, origin = null) {
+ *  change (e.g. RER to the airport). `targets`: the stations of the destination (several for a
+ *  city), the first reached wins; `origins` (the searched stations) are never reached again. */
+function raptorFrom(tl, first, k0, targets, maxTrips, origins = []) {
   const best = new Map(); // uic -> earliest arrival so far, any round
   best.set(first.stops[k0].uic, depMin(first.stops[k0])); // never come back to the origin
-  if (origin) best.set(origin, depMin(first.stops[k0]));
+  for (const o of origins) best.set(o, depMin(first.stops[k0]));
+  const bestTo = () => Math.min(...[...targets].map((t) => best.get(t) ?? Infinity));
+  // earliest label at a target among those reached this round
+  const atTarget = (reached) => [...reached].filter(([u]) => targets.has(u)).map(([, l]) => l)
+    .reduce((b, l) => (!b || l.arr < b.arr ? l : b), null);
   const results = [];
-  let roundBest = null; // best label at `to` found in the current round
+  let roundBest = null; // best label at a target found in the current round
   const walkOn = (reached) => {
     for (const [uic, lab] of [...reached]) {
-      if (uic === to) continue;
+      if (targets.has(uic)) continue;
       for (const [v, minutes, mode] of tl.transfers?.get(uic) ?? []) {
         const min = minutesAt(minutes, lab.arr);
         if (min == null) continue;
         const a = lab.arr + min;
-        if (a >= (best.get(to) ?? Infinity) || a >= (best.get(v) ?? Infinity)) continue;
+        if (a >= bestTo() || a >= (best.get(v) ?? Infinity)) continue;
         best.set(v, a);
-        const label = { arr: a, trip: lab.trip, walk: { min, mode }, prev: lab };
-        if (v === to) roundBest = label;
+        const label = { arr: a, trip: lab.trip, walk: { min, mode }, at: v, prev: lab };
+        if (targets.has(v)) roundBest = label;
         else reached.set(v, label);
       }
     }
@@ -236,13 +293,13 @@ function raptorFrom(tl, first, k0, to, maxTrips, origin = null) {
     best.set(s.uic, a);
     marked.set(s.uic, { arr: a, trip: first, from: k0, to: j, prev: null });
   }
-  roundBest = marked.get(to) ?? null;
+  roundBest = atTarget(marked);
   walkOn(marked);
   if (roundBest) results.push(roundBest);
   for (let round = 2; round <= maxTrips && marked.size; round++) {
     const board = new Map(); // trip -> earliest boarding { k, prev }
     for (const [uic, lab] of marked) {
-      if (uic === to) continue;
+      if (targets.has(uic)) continue;
       const list = tl.byUic.get(uic) ?? [];
       for (let x = lowerBound(list, lab.arr + MIN_GAP); x < list.length; x++) {
         const [t, k] = list[x];
@@ -254,36 +311,50 @@ function raptorFrom(tl, first, k0, to, maxTrips, origin = null) {
       }
     }
     const next = new Map();
-    const bestTo = best.get(to) ?? Infinity;
+    const bestSoFar = bestTo();
     for (const [t, { k, prev }] of board) {
       for (let j = k + 1; j < t.stops.length; j++) {
         const s = t.stops[j];
         const a = arrMin(s);
-        if (a < 0 || a >= bestTo || a >= (best.get(s.uic) ?? Infinity)) continue;
+        if (a < 0 || a >= bestSoFar || a >= (best.get(s.uic) ?? Infinity)) continue;
         best.set(s.uic, a);
         next.set(s.uic, { arr: a, trip: t, from: k, to: j, prev });
       }
     }
-    roundBest = next.get(to) ?? null;
+    roundBest = atTarget(next);
     walkOn(next);
     if (roundBest) results.push(roundBest);
     marked = next;
   }
+  const order = [...targets]; // a city's stations, busiest first
   return results.map((lab) => {
     const legs = [];
     let endWalk = null;
+    let arr = lab.arr;
     for (let l = lab; l; l = l.prev) {
       if (!l.walk) legs.unshift({ trip: l.trip, from: l.from, to: l.to });
-      else if (!legs.length) endWalk = { ...l.walk, from: l.prev.trip.stops[l.prev.to].uic, to };
+      else if (!legs.length) endWalk = { ...l.walk, from: l.prev.trip.stops[l.prev.to].uic, to: l.at };
       else legs[0].walk = l.walk; // changing station before boarding legs[0]
+    }
+    const last = legs[legs.length - 1];
+    if (!endWalk && order.length > 1) {
+      // the last train goes on to a busier station of the city (Nice-Ville after Saint-Augustin): get off there
+      const rank = (j) => order.indexOf(last.trip.stops[j].uic);
+      for (let j = last.to + 1; j < last.trip.stops.length; j++) {
+        if (rank(j) >= 0 && rank(j) < rank(last.to) && arrMin(last.trip.stops[j]) >= 0) last.to = j;
+      }
+      arr = arrMin(last.trip.stops[last.to]);
     }
     const gaps = legs.slice(1).map((leg, i) =>
       depMin(leg.trip.stops[leg.from]) - arrMin(legs[i].trip.stops[legs[i].to]) - (leg.walk?.min ?? 0));
-    return { dep: depMin(first.stops[k0]), arr: lab.arr, legs, gaps, gap: gaps[0] ?? null, endWalk };
+    return { dep: depMin(first.stops[k0]), arr, legs, gaps, gap: gaps[0] ?? null, endWalk };
   });
 }
 
-/** Journeys from -> to leaving at or after `afterMin` (minutes since the timetable's midnight):
+const asSet = (x) => new Set(typeof x === "string" ? [x] : x);
+
+/** Journeys from -> to leaving at or after `afterMin` (minutes since the timetable's midnight).
+ *  `from` and `to` are a station or a list of stations (a city: any of them will do).
  *  - no train at all when the two stations are linked by a station change (metro, RER, on foot);
  *  - otherwise up to `maxTrips` trains, changes of at least 5 min, possibly starting by changing
  *    station (leave early enough to arrive 5 min before the train) or ending with one.
@@ -291,33 +362,48 @@ function raptorFrom(tl, first, k0, to, maxTrips, origin = null) {
  *  changes on ties); then journeys beaten on departure, arrival and number of changes at once, or
  *  longer than 1.5 x the fastest + 1 h, or slower than going straight by metro / RER, are dropped. */
 export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
-  if (from === to) return [];
+  const origins = asSet(from);
+  const targets = asSet(to);
+  if ([...origins].some((u) => targets.has(u))) return [];
   const found = [];
-  const links = tl.transfers?.get(from) ?? [];
-  for (const [v, minutes, mode] of links) {
-    const min = v === to ? minutesAt(minutes, afterMin) : null;
-    if (min != null) found.push({ dep: afterMin, arr: afterMin + min, legs: [], gaps: [], gap: null, crossing: { min, mode, from, to } });
+  const across = []; // station changes from an origin straight to a target
+  const changes = new Map(); // other station reached by a change from an origin -> the shortest one
+  const minutesNow = (c) => minutesAt(c.minutes, afterMin) ?? Infinity;
+  for (const o of origins) {
+    for (const [v, minutes, mode] of tl.transfers?.get(o) ?? []) {
+      const c = { minutes, mode, from: o };
+      if (targets.has(v)) across.push({ ...c, to: v });
+      else if (!origins.has(v) && (!changes.has(v) || minutesNow(c) < minutesNow(changes.get(v)))) changes.set(v, c);
+    }
+  }
+  for (const c of across) {
+    const min = minutesAt(c.minutes, afterMin);
+    if (min != null) found.push({ dep: afterMin, arr: afterMin + min, legs: [], gaps: [], gap: null, crossing: { min, mode: c.mode, from: c.from, to: c.to } });
   }
   const cost = (o) => o.arr + CHANGE_COST * Math.max(o.legs.length - 1, 0);
-  const starts = [[from, null], ...links.filter(([v]) => v !== to).map(([v, minutes, mode]) => [v, { minutes, mode }])];
+  const starts = [...[...origins].map((u) => [u, null]), ...changes];
+  const fromOrder = [...origins]; // a city's stations, busiest first
+  const rankFrom = (u) => fromOrder.indexOf(u);
   for (const [uic, change] of starts) {
     for (const [t, k] of tl.byUic.get(uic) ?? []) {
       const d = t.stops[k].dep;
       if (d < 0 || k >= t.stops.length - 1) continue;
       let leave = d;
       let startWalk = null;
+      // a city: the train also calls at a busier station of it (Marseille Saint-Charles before Blancarde)
+      if (!change && t.stops.some((s) => origins.has(s.uic) && rankFrom(s.uic) < rankFrom(uic))) continue;
       if (change) {
         // a train also calling at the origin is better boarded there
-        if (t.stops.some((s) => s.uic === from)) continue;
+        if (t.stops.some((s) => origins.has(s.uic))) continue;
         const m1 = minutesAt(change.minutes, d);
         const m2 = m1 == null ? null : minutesAt(change.minutes, d - m1 - MIN_GAP);
         if (m1 == null || m2 == null) continue;
         const min = Math.max(m1, m2);
         leave = d - min - MIN_GAP;
-        startWalk = { min, mode: change.mode, from, to: uic };
+        startWalk = { min, mode: change.mode, from: change.from, to: uic };
       }
       if (leave < afterMin || leave > afterMin + WINDOW_MIN) continue;
-      const options = raptorFrom(tl, t, k, to, maxTrips, from);
+      const options = raptorFrom(tl, t, k, targets, maxTrips, origins);
       if (!options.length) continue;
       // options come by number of trains: strict < keeps the simpler one on ties
       const pick = options.reduce((b, o) => (cost(o) < cost(b) ? o : b));
@@ -328,11 +414,10 @@ export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
     && (o.dep > j.dep || o.arr < j.arr || o.legs.length < j.legs.length);
   // metro / RER / walk between the two stations runs all the time: a journey by train that is not
   // faster than it at the same time of day is a detour
-  const across = links.find(([v]) => v === to);
-  const detour = (j) => {
-    const m = across && j.legs.length ? minutesAt(across[1], j.dep) : null;
+  const detour = (j) => j.legs.length > 0 && across.some((c) => {
+    const m = minutesAt(c.minutes, j.dep);
     return m != null && j.arr - j.dep >= m;
-  };
+  });
   const kept = found.filter((j) => !detour(j) && !found.some((o) => o !== j && beats(o, j)));
   // identical timings (two trains leaving together): keep the one with fewer changes
   const unique = new Map();
@@ -347,8 +432,8 @@ export function plan(tl, from, to, afterMin, limit = 6, maxTrips = MAX_TRIPS) {
 }
 
 /** If connection `i` of `journey` is missed (the next train has left without you): the journey
- *  reaching `to` earliest from that train's station, leaving after its departure (fewer changes on
- *  ties); null when there is none within the search window. */
+ *  reaching `to` (a station or a city's stations) earliest from that train's station, leaving
+ *  after its departure (fewer changes on ties); null when there is none within the search window. */
 export function missedPlan(tl, journey, i, to) {
   const leg = journey.legs[i + 1];
   const at = leg.trip.stops[leg.from];
