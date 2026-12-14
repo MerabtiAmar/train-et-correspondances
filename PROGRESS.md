@@ -15,13 +15,11 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   privacy page `mentions.html`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015).
 - nightly `nightly-model` (03:41 + 10:17 UTC, skipped when no new archived day): monitor, retrain
   (28 d), timetables 3 d, punctuality, IDF crossings; push -> Cloudflare. pytest green.
-
 ## Next
 1. Usability tests over the holidays (docs/interviews/); visits in Cloudflare Web Analytics.
-2. Watch modeles.html (holidays from 12-19). Weather forecasts tested 12-14 (Open-Meteo, D-2):
-   real effect (gusts >= 70 km/h x1.7 on late 15 min) but no held-out gain, not deployed; redo
-   on a full winter (Jan-Feb 2027). Strikes: no structured source beyond the alerts (12-24 h).
-   Later: school holidays effect, pages per train, .ics, IDFM RT.
+2. Watch modeles.html (holidays from 12-19). Weather D-2 forecasts (12-14): gusts >= 70 km/h
+   x1.7 late 15 min, no held-out gain, not deployed; redo on Jan-Feb 2027. Strikes: no source
+   beyond the alerts (12-24 h). Later: holidays effect, pages per train, .ics, IDFM RT.
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
   page uses the LCEN anonymity option (owner may prefer a name).
