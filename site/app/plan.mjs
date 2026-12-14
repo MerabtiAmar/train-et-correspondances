@@ -2,6 +2,7 @@
 // risk of each connection. No DOM: shared by ui.mjs and the tests.
 import { CANCEL_MISS, tripAlerts } from "./alerts.mjs";
 import { alertFeatures, parisClock, predict, prepare, runState } from "./core.mjs";
+import { oneIn } from "./punctuality.mjs";
 
 export const MIN_GAP = 5; // minutes, as in training
 const WINDOW_MIN = 240; // first departures considered after the requested time
@@ -481,17 +482,21 @@ export function assess(ctx, journey, now) {
   return { ...journey, connections, reliability };
 }
 
-/** "raté environ 1 fois sur 6" style wording; natural frequencies read better than percentages. */
+/** Risk of missing a connection in words (docs/DESIGN.md): natural frequencies out of 10, or
+ *  "1 fois sur N" for rare misses: 0.18 -> "ratée 2 fois sur 10", 0.06 -> "ratée 1 fois sur 15". */
 export function riskWords(p) {
   if (p >= 0.999) return "impossible";
-  if (p < 0.04) return "très rarement ratée";
-  if (p > 0.5) return `probablement ratée (${Math.round(100 * p)} %)`;
-  return `ratée environ 1 fois sur ${Math.round(1 / p)}`;
+  if (p < 0.02) return "très rarement ratée";
+  if (p > 0.5) return `probablement ratée (${Math.round(10 * p)} fois sur 10)`;
+  if (p >= 0.095) return `ratée ${Math.round(10 * p)} fois sur 10`;
+  return `ratée 1 fois sur ${oneIn(p)}`;
 }
 
+/** [label, tone] of a chance `r` to make the connections; tones are the status classes of
+ *  style.css: Fiable (risk < 10 %), Assez fiable (10 to 25 %), Risqué beyond. */
 export function reliabilityLabel(r) {
-  if (r >= 0.9) return ["Fiable", "low"];
-  if (r >= 0.75) return ["Assez fiable", "mid"];
-  if (r >= 0.5) return ["Risqué", "high"];
-  return ["Très risqué", "high"];
+  if (r >= 0.9) return ["Fiable", "ok"];
+  if (r >= 0.75) return ["Assez fiable", "late"];
+  if (r >= 0.5) return ["Risqué", "bad"];
+  return ["Très risqué", "bad"];
 }

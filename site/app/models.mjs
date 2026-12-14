@@ -253,8 +253,48 @@ function punctCard(ho) {
     "Affichée sous chaque trajet direct et dans le détail de chaque train : ce qui est arrivé à ce train dans cette gare ces 4 dernières semaines. Évaluée sur les 4 derniers jours, mis de côté.");
 }
 
+/** "En bref": what the site announced vs what happened, per 100 connections or arrivals, with a
+ *  verdict in words (shape + word, docs/DESIGN.md). */
+export function briefFacts(days, punct) {
+  const shown = (e) => (e.plan?.enabled ? e.plan : e.rate_table).predicted;
+  const per100 = (x) => Math.round(100 * x);
+  const judge = (observed, announced) => {
+    const gap = Math.abs(per100(observed) - per100(announced));
+    return gap <= 2 ? ["Annonce juste", "ok"] : gap <= 5 ? ["Petit écart", "late"] : ["Écart important", "bad"];
+  };
+  const out = [];
+  const last = days.at(-1);
+  if (last) {
+    out.push({ kicker: `Le ${dayLabel(last.day)}`, figure: per100(last.missed_rate), unit: "correspondances ratées sur 100",
+      text: `Le site en annonçait ${per100(shown(last))} sur 100.`, verdict: judge(last.missed_rate, shown(last)) });
+  }
+  const week = days.slice(-7);
+  if (week.length > 1) {
+    const mean = (f) => week.reduce((a, e) => a + f(e), 0) / week.length;
+    out.push({ kicker: `Les ${week.length} derniers jours`, figure: per100(mean((e) => e.missed_rate)), unit: "ratées sur 100, en moyenne",
+      text: `Le site en annonçait ${per100(mean(shown))} sur 100.`, verdict: judge(mean((e) => e.missed_rate), mean(shown)) });
+  }
+  const late = punct?.held_out?.events?.late_15;
+  if (late) {
+    out.push({ kicker: "Retards des trains", figure: per100(late.observed), unit: "arrivées sur 100 en gros retard ou supprimées",
+      text: `Le site en annonçait ${per100(late.predicted)} sur 100 (gros retard : 15 min ou plus).`, verdict: judge(late.observed, late.predicted) });
+  }
+  return out;
+}
+
+function renderBrief() {
+  const facts = briefFacts(state.days, state.punct);
+  $("brief").replaceChildren(...(facts.length ? facts.map((f) => el("div", { class: "fact" },
+    el("p", { class: "kicker" }, f.kicker),
+    el("p", { class: "figure" }, el("strong", {}, String(f.figure)), ` ${f.unit}`),
+    el("p", { class: "muted" }, f.text),
+    el("span", { class: `badge ${f.verdict[1]}` }, el("span", { class: `d d-${f.verdict[1]}` }), f.verdict[0])))
+    : [el("p", { class: "muted" }, "Pas encore de jour contrôlé.")]));
+}
+
 function render() {
   redraws.length = 0;
+  renderBrief();
   const run = state.history.at(-1);
   const day = state.days.at(-1);
   if (!run) {
@@ -325,12 +365,12 @@ function render() {
       { name: "Modèle avant réservation", color: COLORS.plan, values: dv((e) => e.plan?.auc), marker: published },
       { name: "Taux simple", color: COLORS.table, values: dv((e) => e.rate_table?.auc), dash: true },
       { name: "Modèle jour même", color: COLORS.live, values: dv((e) => e.live?.auc) },
-    ], note: "Capacité à mettre en tête les correspondances qui seront vraiment ratées. 0,5 = au hasard, 1 = parfait. L'écart entre le vert et l'orange est ce qu'apportent la gare, les trains et l'heure." })),
+    ], note: "Capacité à mettre en tête les correspondances qui seront vraiment ratées. 0,5 = au hasard, 1 = parfait. L'écart entre le bleu et l'orange est ce qu'apportent la gare, les trains et l'heure." })),
   ] : [el("p", { class: "muted" }, "Pas encore de jour contrôlé.")];
 
   const pickDay = state.days.find((e) => e.day === state.day) ?? day;
   const reliability = pickDay ? panel(
-    el("div", { class: "row" }, el("h3", {}, "Courbe de calibration du"),
+    el("div", { class: "rowsel" }, el("h3", {}, "Courbe de calibration du"),
       el("select", { "aria-label": "Jour", onchange: (e) => { state.day = e.target.value; render(); } },
         [...state.days].reverse().map((e) => el("option", { value: e.day, selected: e.day === pickDay.day }, dayLabel(e.day))))),
     reliabilityChart(pickDay)) : "";
@@ -391,6 +431,9 @@ function init() {
     });
   }
   $("refresh").addEventListener("click", load);
+  // charts inside the closed "Détails techniques" have no width yet: draw them when it opens
+  $("tech").addEventListener("toggle", (e) => { if (e.target.open) redraws.forEach((d) => d()); });
+  if (location.hash === "#tech") $("tech").open = true;
   let pending = 0;
   window.addEventListener("resize", () => {
     cancelAnimationFrame(pending);

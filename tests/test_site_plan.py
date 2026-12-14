@@ -90,7 +90,7 @@ const [j] = plan.plan(tl, "87000001", "87000003", 450);
 const ctx = { feed: null, spec: null, rates: input.rates, timetable: tl };
 const a = plan.assess(ctx, j, tl.midnight + 7 * 3600);
 const out = { risk: a.connections[0].risk, source: a.connections[0].source, rel: a.reliability,
-  words: [0.01, 0.18, 0.7, 1].map(plan.riskWords), label: plan.reliabilityLabel(0.8) };""",
+  words: [0.01, 0.06, 0.18, 0.7, 1].map(plan.riskWords), label: plan.reliabilityLabel(0.8) };""",
         tmp_path,
         tt=TT,
         rates=RATES,
@@ -100,11 +100,12 @@ const out = { risk: a.connections[0].risk, source: a.connections[0].source, rel:
     assert abs(out["rel"] - 0.77) < 1e-9
     assert out["words"] == [
         "très rarement ratée",
-        "ratée environ 1 fois sur 6",
-        "probablement ratée (70 %)",
+        "ratée 1 fois sur 15",
+        "ratée 2 fois sur 10",
+        "probablement ratée (7 fois sur 10)",
         "impossible",
     ]
-    assert out["label"] == ["Assez fiable", "mid"]
+    assert out["label"] == ["Assez fiable", "late"]
 
 
 # A 08:00 -> B 09:00, B 09:10 -> C 10:00, C 10:10 -> D 11:00: two changes of 10 min.
@@ -537,14 +538,13 @@ const out = { today: plan.liveRun(feed, "10", "87000002", at(540), now)?.k ?? nu
 import pytest  # noqa: E402
 
 
-@pytest.mark.parametrize("script,page", [("ui.mjs", "index.html"), ("models.mjs", "modeles.html")])
-def test_every_class_used_by_the_page_script_is_styled(script, page):
+@pytest.mark.parametrize("script", ["ui.mjs", "models.mjs", "trainpage.mjs", "dom.mjs"])
+def test_every_class_used_by_the_page_script_is_styled(script):
     """Guards against losing CSS rules when editing a page (it happened once)."""
     import re
 
     ui = (ROOT / "site" / "app" / script).read_text(encoding="utf-8")
-    html = (ROOT / "site" / page).read_text(encoding="utf-8")
-    css = html[html.index("<style>") : html.index("</style>")]
+    css = (ROOT / "site" / "app" / "style.css").read_text(encoding="utf-8")
     used = set()
     for attr in re.findall(r'class: "([^"$]+)"', ui):
         used.update(attr.split())

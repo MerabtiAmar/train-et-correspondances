@@ -59,14 +59,14 @@ const out = {
     assert out["n"] == 28 and out["unknown"] is None
     assert out["first"] == {"date": D0.isoformat(), "v": 20}
     assert out["last"] == {"date": (D0 + timedelta(days=27)).isoformat(), "v": 1}
-    assert out["sentence"] == "Vu 28 jours sur 28 : à l'heure 14 fois, 15 min ou plus 14 fois."
-    assert out["unseen"] == "Pas vu ces 1 derniers jours."
-    assert out["classes"] == [None, "x", "x", "ok", "ok", "5", "5", "15"]
+    assert out["sentence"] == "Vu 28 jours sur 28 : à l'heure 14 fois, gros retard 14 fois."
+    assert out["unseen"] == "Pas vu ce jour-là."
+    assert out["classes"] == [None, "x", "x", "ok", "ok", "late", "late", "bad"]
     assert out["outcomes"][1:] == [
         "supprimé",
         "supprimé avant son terminus",
         "à l'heure",
-        "+12 min à l'arrivée",
+        "petit retard : 12 min à l'arrivée",
     ]
     assert out["live"] == [
         {"kind": "running", "uic": "A", "delay": 3, "first": True},
@@ -87,7 +87,7 @@ def test_journeys_and_pages_link_the_train_page():
     assert 'href: trainPage(".", leg.trip, leg.from, leg.to)' in ui and "calendarRow(j, tl)" in ui
     assert 'href="train"' in (SITE / "index.html").read_text(encoding="utf-8")
     page = (SITE / "train.html").read_text(encoding="utf-8")
-    assert 'src="app/trainpage.mjs"' in page and 'href="mentions.html"' in page
+    assert 'src="app/trainpage.mjs"' in page and 'href="mentions"' in page
     js = (SITE / "app" / "trainpage.mjs").read_text(encoding="utf-8")
     assert "startAnalytics()" in js
     # every file the page fetches is written by the nightly job

@@ -10,6 +10,7 @@ brand > line > line x station > train x station (Dirichlet, 20 pseudo-observatio
 `tc.learn.punctuality`; few passages lean on the line at that station, an unknown train on its
 category. Files written by the nightly job, sharded by train number so a search loads ~1-6 small
 files. Held-out scores (last 4 days) are published on modeles.html.
+Wording and bar replaced by ADR 0019 (ten dots, "7 fois sur 10").
 
 ## Why descriptive rather than the LightGBM delay model
 The plan (P2) asks for 10 % less error than B0 before showing a train-delay model; LightGBM is at

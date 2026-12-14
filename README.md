@@ -19,7 +19,7 @@ public Hugging Face dataset (share-alike, as required by the ODbL).
 - Data schemas and keys: [docs/DATA.md](docs/DATA.md)
 - Site: https://train-correspondances.merabtiamar91.workers.dev/ (journeys and connection risk; page per
   train `/train?n=<number>`, calendar export)
-- Model monitoring (updated on every retrain): https://train-correspondances.merabtiamar91.workers.dev/modeles.html
+- Model monitoring (updated on every retrain): https://train-correspondances.merabtiamar91.workers.dev/modeles
 - Deploy on the Oracle VM (French): [docs/DEPLOY.md](docs/DEPLOY.md)
 - Plan: [docs/PLAN.md](docs/PLAN.md); decisions: [docs/decisions/](docs/decisions/)
 

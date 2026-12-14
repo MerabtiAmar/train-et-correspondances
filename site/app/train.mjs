@@ -36,16 +36,18 @@ export function dayText(day) {
   return dayFmt.format(new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))));
 }
 
-/** Class of a day: "ok" < 5 min late, "5" 5-15 min, "15" 15 min or more, "x" cancelled (or
- *  stopped before its terminus), null not seen. Same classes as the punctuality bar. */
-export const dayClass = (v) => (v == null ? null : v < 0 ? "x" : v < 5 ? "ok" : v < 15 ? "5" : "15");
+/** Class of a day, the delay dots of dom.mjs: "ok" à l'heure (< 5 min), "late" petit retard
+ *  (5 to 14 min), "bad" gros retard (15 min or more), "x" supprimé (or stopped before its
+ *  terminus), null not seen. */
+export const dayClass = (v) => (v == null ? null : v < 0 ? "x" : v < 5 ? "ok" : v < 15 ? "late" : "bad");
 
-/** What happened that day, for the tooltip of its square. */
+/** What happened that day, shown when its mark is touched. */
 export function dayOutcome(v) {
-  if (v == null) return "pas vu (ne circulait pas, ou pas dans le flux SNCF)";
+  if (v == null) return "pas vu (ne circulait pas, ou absent du flux SNCF)";
   if (v === -1) return "supprimé";
   if (v === -2) return "supprimé avant son terminus";
-  return v < 5 ? "à l'heure" : `+${v} min à l'arrivée`;
+  if (v < 5) return "à l'heure";
+  return `${v < 15 ? "petit" : "gros"} retard : ${v} min à l'arrivée`;
 }
 
 /** [{date: "2026-11-17", v}] for each archived day, oldest first; null for an unknown train. */
@@ -59,7 +61,7 @@ export function recentOf(meta, shard, train) {
 
 /** Days seen and how many fell in each class. */
 export function recentCounts(days) {
-  const c = { seen: 0, ok: 0, 5: 0, 15: 0, x: 0 };
+  const c = { seen: 0, ok: 0, late: 0, bad: 0, x: 0 };
   for (const { v } of days) {
     const k = dayClass(v);
     if (k == null) continue;
@@ -71,11 +73,11 @@ export function recentCounts(days) {
 
 const times = (n) => (n === 1 ? "1 fois" : `${n} fois`);
 
-/** "Vu 20 jours sur 27 : à l'heure 15 fois, 5 à 15 min 3 fois, 15 min ou plus 1 fois, supprimé 1 fois." */
+/** "Vu 20 jours sur 27 : à l'heure 15 fois, petit retard 3 fois, gros retard 1 fois, supprimé 1 fois." */
 export function recentSentence(days) {
   const c = recentCounts(days);
-  if (!c.seen) return `Pas vu ces ${days.length} derniers jours.`;
-  const parts = [["à l'heure", c.ok], ["5 à 15 min de retard", c[5]], ["15 min ou plus", c[15]], ["supprimé", c.x]]
+  if (!c.seen) return days.length > 1 ? `Pas vu ces ${days.length} derniers jours.` : "Pas vu ce jour-là.";
+  const parts = [["à l'heure", c.ok], ["petit retard", c.late], ["gros retard", c.bad], ["supprimé", c.x]]
     .filter(([, n]) => n > 0).map(([label, n]) => `${label} ${times(n)}`);
   return `Vu ${c.seen} jour${c.seen > 1 ? "s" : ""} sur ${days.length} : ${parts.join(", ")}.`;
 }

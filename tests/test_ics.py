@@ -36,19 +36,35 @@ out.google = I.googleLink(out.summary);""",
     assert first["location"] == "Gare de Paris Gare de Lyon"
     assert first["url"] == "https://example.org/train?n=6611&de=A&a=B&j=20261215"
     assert "(direction Marseille)" in first["description"]
-    assert "Correspondance à Lyon Part-Dieu : 15 min de marge, environ 88 chances sur 100 de l'avoir." in first["description"]
-    assert first["alarmMin"] == 30 and "alarmMin" not in second and "Correspondance à" not in second["description"]
+    assert (
+        "Correspondance à Lyon Part-Dieu : 15 min de marge, environ 88 chances sur 100 de l'avoir."
+        in first["description"]
+    )
+    assert (
+        first["alarmMin"] == 30
+        and "alarmMin" not in second
+        and "Correspondance à" not in second["description"]
+    )
     assert first["uid"] == "6611-20261215-A-B@train-correspondances"
 
     ics = out["ics"]
-    assert ics.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") and ics.endswith("END:VCALENDAR\r\n")
+    assert ics.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") and ics.endswith(
+        "END:VCALENDAR\r\n"
+    )
     assert "\n" not in ics.replace("\r\n", "")  # CRLF only
-    assert ics.count("BEGIN:VEVENT") == 2 and ics.count("BEGIN:VALARM") == 1 and "TRIGGER:-PT30M" in ics
+    assert (
+        ics.count("BEGIN:VEVENT") == 2
+        and ics.count("BEGIN:VALARM") == 1
+        and "TRIGGER:-PT30M" in ics
+    )
     assert "DTSTART:20261215T060000Z" in ics and "DTEND:20261215T092000Z" in ics
     assert all(len(line.encode("utf-8")) <= 75 for line in ics.split("\r\n"))
     unfolded = ics.replace("\r\n ", "")
     assert "SUMMARY:TER 17000 Lyon Part-Dieu → Bourg-en-Bresse" in unfolded
-    assert "\\nRetards en direct et ponctualité de ce train : https://example.org/train?n=6611" in unfolded
+    assert (
+        "\\nRetards en direct et ponctualité de ce train : https://example.org/train?n=6611"
+        in unfolded
+    )
 
     assert out["unfolded"] == "DESCRIPTION:" + "é" * 100 and max(out["sizes"]) <= 75
     assert out["text"] == r"a\,b\;c\\d\ne"
@@ -57,5 +73,7 @@ out.google = I.googleLink(out.summary);""",
     assert s["summary"] == "Train Paris Gare de Lyon → Bourg-en-Bresse"
     assert (s["start"], s["end"]) == (first["start"], second["end"])
     assert s["description"].count(out["note"]) == 1 and s["description"].endswith(out["note"])
-    assert out["google"].startswith("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Train+Paris")
+    assert out["google"].startswith(
+        "https://calendar.google.com/calendar/render?action=TEMPLATE&text=Train+Paris"
+    )
     assert "dates=20261215T060000Z%2F20261215T092000Z" in out["google"]

@@ -3,210 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Train &amp; Correspondances</title>
+  <title>Train &amp; Correspondances : vais-je avoir ma correspondance ?</title>
   <meta name="description" content="Trouvez votre trajet en train et voyez le risque de rater chaque correspondance, avec les retards SNCF en temps réel.">
-  <style>
-    :root { --bg: #f6f6f3; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
-            --low: #1f7a45; --mid: #a66300; --high: #c0392b; --soft: #eef3f0; --lowbg: #e5f3ea; --midbg: #fbf0dc; --highbg: #fbe6e3; }
-    @media (prefers-color-scheme: dark) {
-      :root { --bg: #141513; --fg: #ececea; --muted: #a3a39d; --card: #1d1e1b; --accent: #4fc49b; --line: #33342f;
-              --low: #5fd3a5; --mid: #f0a43a; --high: #ff7b6b; --soft: #252b27; --lowbg: #1d3328; --midbg: #3a2e17; --highbg: #3d221f; }
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 680px; margin: 0 auto; padding: 24px 16px 40px; }
-    h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 4px; }
-    h2 { font-size: 1rem; margin: 0; }
-    p { margin: 0 0 8px; }
-    .muted { color: var(--muted); } .small { font-size: .85rem; }
-    a { color: var(--accent); }
-    .warn { color: var(--mid); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; }
-    label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
-    .field { position: relative; margin-bottom: 12px; }
-    .row { display: flex; gap: 8px; align-items: flex-end; }
-    .row .field { flex: 1; margin-bottom: 0; }
-    input { width: 100%; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
-    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-    button { font: inherit; cursor: pointer; color: var(--fg); }
-    .icon { min-width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); font-size: 1.2rem; }
-    .suggest { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none;
-               background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
-    .suggest li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
-    .suggest li.active, .suggest li:hover { background: var(--soft); }
-    .whenbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
-    .whenbar button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
-    .whenbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .whenbar input { width: auto; padding: 7px 10px; font-size: 1rem; }
-    #go { width: 100%; padding: 14px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 1.05rem; }
-    #go:disabled { opacity: .5; }
-    .chip { padding: 6px 12px; margin: 6px 6px 0 0; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); font-size: .88rem; }
-    .cal { margin-top: 10px; }
-    .journeys { list-style: none; padding: 0; margin: 8px 0 0; }
-    .journey { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; background: var(--card); }
-    .journey-head { display: grid; gap: 4px 12px; align-items: center; width: 100%; text-align: left; padding: 14px; border: none; background: none;
-                    grid-template-columns: 1fr auto; grid-template-areas: "times rel" "dur dur" "trains trains"; }
-    .c-times { grid-area: times; } .c-dur { grid-area: dur; font-size: .9rem; } .c-trains { grid-area: trains; } .c-rel { grid-area: rel; text-align: right; }
-    .c-times strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-    .jhead { display: none; }
-    .rhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .info { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--soft); color: var(--accent); font-size: 1.1rem; }
-    /* tooltips on mouse hover or keyboard focus only; touch screens use the (i) sheet */
-    [data-tip] { position: relative; }
-    @media (hover: hover) and (pointer: fine) {
-      [data-tip]:hover::after, [data-tip]:focus-visible::after {
-        content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
-        width: max-content; max-width: 300px; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
-        background: var(--fg); color: var(--bg); font-size: .8rem; font-weight: 400; line-height: 1.4;
-        text-transform: none; letter-spacing: 0; text-align: left; white-space: normal; pointer-events: none;
-      }
-      .c-rel [data-tip]:hover::after, .jhead span:last-child:hover::after, .jhead span:last-child:focus-visible::after { left: auto; right: 0; }
-      .jhead span { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
-    }
-    @media (min-width: 720px) {
-      main { max-width: 900px; }
-      .journey-head, .jhead { grid-template-columns: 150px 72px 1fr 170px; grid-template-areas: "times dur trains rel"; }
-      .jhead { display: grid; gap: 12px; padding: 10px 15px 0; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-      .jhead span:last-child { text-align: right; }
-    }
-    dialog#help { border: none; border-radius: 16px; padding: 18px; max-width: 520px; width: calc(100% - 32px); background: var(--card); color: var(--fg); }
-    dialog#help::backdrop { background: rgba(0,0,0,.45); }
-    dialog#help dt { font-weight: 600; margin-top: 10px; } dialog#help dd { margin: 2px 0 0; color: var(--muted); font-size: .93rem; }
-    dialog#help .close { float: right; border: none; background: none; font-size: 1.5rem; line-height: 1; color: var(--muted); }
-    @media (max-width: 719px) {
-      dialog#help { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: 80vh; }
-    }
-    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
-    .pill.neutral { background: var(--soft); color: var(--muted); }
-    .pill.low { background: var(--lowbg); color: var(--low); } .pill.mid { background: var(--midbg); color: var(--mid); } .pill.high { background: var(--highbg); color: var(--high); }
-    .details { padding: 0 14px 14px; border-top: 1px solid var(--line); }
-    /* journey timeline: time | rail (line + dots) | station, ride or change */
-    .tl { padding-top: 10px; }
-    .tl-row { display: grid; grid-template-columns: 50px 18px 1fr; column-gap: 10px; }
-    .tl-time { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; padding: 3px 0; }
-    .tl-place { font-weight: 600; padding: 3px 0; }
-    .tl-body { padding: 4px 0 12px; font-size: .93rem; color: var(--muted); }
-    .tl-ride { min-height: 34px; }
-    .tl-body strong { color: var(--fg); }
-    .tl-rail { position: relative; }
-    .tl-rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
-    .tl-dep .tl-rail::before { top: 50%; }
-    .tl-arr .tl-rail::before { bottom: 50%; }
-    .tl-dep .tl-rail::after, .tl-arr .tl-rail::after {
-      content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
-      box-sizing: border-box; border-radius: 50%; border: 3px solid var(--accent); background: var(--card);
-    }
-    .tl-change .tl-rail::before { width: 0; margin-left: -1px; background: none; border-left: 3px dotted var(--muted); }
-    .tl-change .conn { margin: 6px 0; }
-    .conn { padding: 8px 12px; border-radius: 8px; font-size: .93rem; }
-    .c-loss { display: block; margin-top: 4px; font-size: .78rem; color: var(--muted); }
-    .punct { margin: 8px 0 2px; }
-    .plegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 2px; }
-    .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
-    .pbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--soft); margin: 4px 0; max-width: 360px; }
-    .pseg { display: block; height: 100%; } .p-ok { background: var(--low); } .p-5 { background: var(--mid); opacity: .55; }
-    .p-15 { background: var(--high); opacity: .8; } .p-x { background: var(--fg); opacity: .75; }
-    .sum { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .9rem; }
-    .sum div + div { margin-top: 2px; }
-    .alert { margin: 6px 0 2px; padding: 7px 10px; border-radius: 8px; font-size: .88rem; color: var(--fg); line-height: 1.4; }
-    .alert.sev-high { background: var(--highbg); } .alert.sev-high strong { color: var(--high); }
-    .alert.sev-mid { background: var(--midbg); } .alert.sev-mid strong { color: var(--mid); }
-    .alert.sev-low { background: var(--soft); } .alert.sev-low strong { color: var(--muted); }
-    .journey.alerted { border-color: var(--high); }
-    .planb { margin-top: 6px; padding-top: 6px; border-top: 1px dashed currentColor; color: var(--fg); }
-    .conn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 10px; flex-wrap: wrap; }
-    .conn-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-    .conn-tags > span:empty { display: none; } /* badge slot without badge: no gap */
-    .conn .pill { background: var(--card); border: 1px solid currentColor; }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--high); color: var(--card); white-space: nowrap; }
-    .conn.low { background: var(--lowbg); } .conn.mid { background: var(--midbg); } .conn.high { background: var(--highbg); }
-    .tip { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 4px; font-size: .93rem; }
-    .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
-    details > summary { cursor: pointer; font-weight: 600; }
-    ul.plain { padding-left: 18px; margin: 10px 0 0; } ul.plain li { margin: 6px 0; }
-    footer { color: var(--muted); font-size: .82rem; margin-top: 24px; }
-  </style>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app/style.css">
 </head>
 <body>
-  <main>
-    <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
-    <p class="muted">Vos trajets en train, avec le risque de rater chaque correspondance — retards SNCF en direct.</p>
-    <p id="status" class="muted small">Chargement…</p>
+  <header class="site-head">
+    <div class="in">
+      <a class="brand" href="./">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8.5c7 0 8.5 7.5 15 7.5M3 23.5c7 0 8.5-7.5 15-7.5M18 16h11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="16" r="4.5" fill="var(--card)" stroke="currentColor" stroke-width="3"/></svg>
+        <span>Train <em>&amp;</em> Correspondances</span>
+      </a>
+      <nav class="nav" aria-label="Pages du site">
+        <a href="./" aria-current="page">Trajets</a>
+        <a href="train">Un train</a>
+        <a href="modeles">Fiabilité</a>
+      </nav>
+    </div>
+  </header>
 
-    <form id="trip-form" class="card" autocomplete="off">
+  <main class="wide">
+    <h1>Vais-je avoir ma correspondance&nbsp;?</h1>
+    <p class="lead">Cherchez un trajet en train : pour chaque correspondance, vous voyez combien de fois elle est ratée, d'après les retards SNCF.</p>
+
+    <form id="trip-form" class="card search" autocomplete="off">
       <div class="row">
         <div class="field">
           <label for="from">Départ</label>
-          <input id="from" placeholder="Gare de départ" aria-autocomplete="list" aria-controls="from-list">
+          <input id="from" placeholder="Gare ou ville de départ" aria-autocomplete="list" aria-controls="from-list">
           <ul id="from-list" class="suggest" role="listbox" hidden></ul>
         </div>
-        <button id="near" class="icon" type="button" title="Gare la plus proche de moi" aria-label="Gare la plus proche de moi">📍</button>
+        <button id="near" class="btn icon-only" type="button" title="Gare la plus proche de moi" aria-label="Gare la plus proche de moi"></button>
       </div>
-      <div class="row" style="margin-top:10px">
+      <div class="row">
         <div class="field">
           <label for="to">Arrivée</label>
-          <input id="to" placeholder="Gare d'arrivée" aria-autocomplete="list" aria-controls="to-list">
+          <input id="to" placeholder="Gare ou ville d'arrivée" aria-autocomplete="list" aria-controls="to-list">
           <ul id="to-list" class="suggest" role="listbox" hidden></ul>
         </div>
-        <button id="swap" class="icon" type="button" title="Inverser départ et arrivée" aria-label="Inverser départ et arrivée">⇅</button>
+        <button id="swap" class="btn icon-only" type="button" title="Inverser départ et arrivée" aria-label="Inverser départ et arrivée"></button>
       </div>
-      <div class="whenbar" role="group" aria-label="Quand">
-        <button type="button" data-when="now" aria-pressed="true">Maintenant</button>
-        <button type="button" data-when="today" aria-pressed="false">Aujourd'hui</button>
-        <button type="button" data-when="tomorrow" aria-pressed="false">Demain</button>
-        <input id="time" type="time" value="08:00" hidden aria-label="Heure de départ">
+      <div class="when">
+        <div class="segmented" role="group" aria-label="Quand partir">
+          <button type="button" data-when="now" aria-pressed="true">Maintenant</button>
+          <button type="button" data-when="today" aria-pressed="false">Aujourd'hui</button>
+          <button type="button" data-when="tomorrow" aria-pressed="false">Demain</button>
+        </div>
+        <input id="time" type="time" value="08:00" hidden aria-label="Partir à partir de">
       </div>
-      <button id="go" type="submit" disabled>Voir les trajets</button>
+      <button id="go" class="btn primary block" type="submit" disabled>Voir les trajets</button>
       <div id="recent"></div>
+      <p id="status" class="status-line" role="status">Chargement des horaires…</p>
     </form>
-    <p class="small"><a href="train">Suivre un train par son numéro →</a></p>
 
     <section id="results" aria-live="polite"></section>
-    <p id="live-status" class="muted small"></p>
+    <p id="live-status" class="note"></p>
 
     <details id="live-open" class="card">
-      <summary>Que se passe-t-il en ce moment dans les grandes gares&nbsp;?</summary>
+      <summary>En direct dans les grandes gares</summary>
       <div id="live"></div>
     </details>
 
     <details class="card">
       <summary>Comment c'est calculé</summary>
       <ul class="plain">
-        <li>Les horaires viennent des données ouvertes SNCF ; les retards et suppressions du flux temps réel.</li>
-        <li>Ponctualité d'un train : ce qui lui est arrivé à votre gare ces 4 dernières semaines (les jours récents comptent davantage). Avec peu de passages observés, l'estimation s'appuie sur les autres trains de la même ligne à cette gare.</li>
-        <li>Moins d'une heure avant votre correspondance, un modèle entraîné sur plus d'un million de correspondances réelles utilise les retards en direct et les alertes SNCF de vos deux trains.</li>
-        <li>Plus tôt, un second modèle, réentraîné chaque nuit sur les correspondances des 4 dernières semaines, tient compte de la gare, des deux trains, de l'heure, du jour et de la marge. Il n'est utilisé que s'il fait mieux, sur des jours qu'il n'a pas vus, que la simple part de correspondances ratées pour la même marge et le même type de train (11 % en moyenne) ; sinon c'est cette part qui est affichée.</li>
-        <li>Les alertes SNCF du jour (suppressions, retards, travaux, grèves…) sont affichées sur les trains concernés. Plus d'une heure avant, une suppression annoncée porte le risque de la correspondance à au moins 68 % : c'est la part de correspondances ratées observée dans ce cas ; dans l'heure, le modèle jour même tient compte lui-même des alertes (suppression, retard annoncé et sa durée, travaux, incident…).</li>
-        <li>Si vous ratez une correspondance, le détail indique le trajet qui arrive le plus tôt depuis cette gare après le départ du train manqué (horaires prévus, dans les 4 heures).</li>
-        <li>On compte 3 minutes pour changer de quai. Chaque correspondance laisse au moins 5 minutes de marge, y compris en changeant de gare : à pied si moins de 700 m, et en Île-de-France en métro, RER, Transilien ou tram, avec des temps calculés chaque nuit heure par heure à partir des horaires Île-de-France Mobilités (marche dans les gares et attente comprises, pire cas de l'heure). Entre deux gares d'Île-de-France, le métro ou le RER seul est proposé quand il est plus rapide, et un trajet peut commencer ou finir par une traversée (par exemple le RER B jusqu'à Roissy). Vous pouvez aussi partir d'une station de métro, RER, Transilien ou tram (La Défense, Châtelet…) ou y arriver. Pour préférer les trajets simples, chaque correspondance compte comme 20 minutes de plus : un changement supplémentaire doit faire arriver plus de 20 minutes plus tôt.</li>
+        <li>Les horaires viennent des données ouvertes de la SNCF, les retards et les suppressions de son flux en temps réel (mis à jour chaque minute).</li>
+        <li>La ponctualité d'un train, c'est ce qui lui est arrivé à votre gare ces 4 dernières semaines.</li>
+        <li>Le risque de rater une correspondance : dans l'heure qui précède, d'après les retards en direct de vos deux trains ; plus tôt, d'après les correspondances semblables des dernières semaines (même gare, mêmes trains, même heure).</li>
+        <li>On compte 3 minutes pour changer de quai et au moins 5 minutes de marge par correspondance. Pour changer de gare à Paris ou en Île-de-France, le trajet en métro, en RER ou à pied est compté, attente comprise.</li>
         <li id="quality" hidden></li>
       </ul>
+      <p class="note"><a href="modeles">La fiabilité des prévisions, jour après jour</a> · <a href="modeles#tech">la méthode en détail</a></p>
     </details>
 
-    <dialog id="help" aria-labelledby="help-title">
-      <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+    <dialog id="help" class="sheet" aria-labelledby="help-title">
+      <form method="dialog"><button class="btn icon-only close" aria-label="Fermer"></button></form>
       <h2 id="help-title">Comment lire les trajets</h2>
       <dl>
-        <dt>Départ → Arrivée</dt><dd>Heures prévues de départ de votre gare et d'arrivée finale (heure de Paris).</dd>
-        <dt>Durée</dt><dd>Temps total du trajet, correspondances comprises.</dd>
-        <dt>Trains et correspondances</dt><dd>Les trains à prendre dans l'ordre, les gares où changer et le temps prévu pour chaque changement. « J+1 » : le lendemain. « En direct +5 min » : retard actuel du premier train.</dd>
-        <dt>Fiabilité</dt><dd>Chance d'avoir toutes vos correspondances, en comptant 3 min pour changer de quai et les trains supprimés. Avec plusieurs correspondances, les chances se multiplient : 90 % × 90 % ≈ 81 %. Sous la pastille, « ≈ +24 min en moyenne » : le temps que les correspondances ratées vous font perdre en moyenne (chance de rater chacune × retard jusqu'au train suivant). Le détail du trajet donne la chance de chaque correspondance, le train suivant si vous la ratez, et signale la plus pénalisante.
-          <span class="low">Fiable</span> : 90 % et plus · <span class="mid">Assez fiable</span> : 75 à 90 % · <span class="high">Risqué</span> : moins de 75 %.
-          Dans l'heure qui précède la correspondance, le calcul utilise les retards en direct et les alertes SNCF de vos trains ; plus tôt, ce qui s'est passé ces dernières semaines dans la même gare, avec les mêmes trains, à la même heure.</dd>
-        <dt>Agenda</dt><dd>Dans le détail d'un trajet : « Ajouter à mon agenda » crée un fichier .ics (un événement par train, avec la correspondance, le lien vers la page du train et un rappel 30 min avant) que le téléphone propose d'ajouter à son agenda ; « Google Agenda » ouvre Google Agenda avec le trajet entier.</dd>
-        <dt>Direct</dt><dd>Pas de correspondance, donc rien à rater. Dessous : comment ce train est arrivé à votre gare ces 4 dernières semaines (« à l'heure » = moins de 5 min de retard ; « 15 min+ » = 15 min de retard ou plus, ou supprimé).</dd>
+        <dt>Les heures</dt><dd>Départ de votre gare et arrivée finale, à l'heure de Paris. « J+1 » : le lendemain.</dd>
+        <dt>Fiable, Assez fiable, Risqué</dt><dd>Le risque de rater une correspondance. Fiable : ratée moins d'une fois sur 10. Assez fiable : 1 à 2 fois sur 10. Risqué : plus souvent. Avec plusieurs correspondances, les risques s'additionnent.</dd>
+        <dt>Les dix points</dt><dd>Sur 10 arrivées de ce train à votre gare, ces 4 dernières semaines : <span class="dkey-inline"><span class="d d-ok"></span> à l'heure (moins de 5 min de retard), <span class="d d-late"></span> petit retard (5 à 14 min), <span class="d d-bad"></span> gros retard (15 min ou plus), <span class="d d-x"></span> supprimé.</span></dd>
+        <dt>En direct</dt><dd>Le retard annoncé maintenant par la SNCF pour votre premier train, et les alertes du jour (suppressions, travaux, grèves).</dd>
+        <dt>Si vous la ratez</dt><dd>Dans le détail d'un trajet, chaque correspondance indique le train suivant et l'heure à laquelle vous arriveriez.</dd>
+        <dt>Agenda</dt><dd>« Ajouter à l'agenda » crée un événement par train, avec un rappel 30 min avant le départ.</dd>
       </dl>
-      <p class="muted small">Touchez un trajet pour voir chaque correspondance en détail.</p>
+      <p class="note">Touchez un trajet pour voir chaque train et chaque correspondance.</p>
     </dialog>
-
-    <footer>
-      <p>Données SNCF Voyageurs, licence ODbL. Contient des informations des <a href="https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/offre-horaires-tc-gtfs-idfm">horaires prévus des transports en commun d'Île-de-France (GTFS Datahub)</a>, présentement mises à disposition aux conditions de la « <a href="https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm">Licence Mobilités</a> ». <a href="train">Un train par son numéro</a> · <a href="modeles.html">Suivi des modèles</a>. Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager.
-        Projet indépendant, non affilié à la SNCF. <a href="mentions.html">Mentions légales et confidentialité</a>.</p>
-    </footer>
   </main>
-  <script>
-    document.getElementById("help").addEventListener("click", (e) => { if (e.target.id === "help") e.target.close(); });
-  </script>
+
+  <footer class="site-foot">
+    <div class="in">
+      <nav aria-label="Liens du site">
+        <a href="./">Trajets</a><a href="train">Un train</a><a href="modeles">Fiabilité des prévisions</a><a href="mentions">Mentions légales et confidentialité</a>
+      </nav>
+      <p>Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager. Projet indépendant, non affilié à la SNCF.</p>
+      <p>Données SNCF Voyageurs, licence ODbL. Contient des informations des <a href="https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/offre-horaires-tc-gtfs-idfm">horaires prévus des transports en commun d'Île-de-France (GTFS Datahub)</a>, présentement mises à disposition aux conditions de la « <a href="https://cloud.fabmob.io/s/eYWWJBdM3fQiFNm">Licence Mobilités</a> ».</p>
+    </div>
+  </footer>
   <script type="module" src="app/ui.mjs"></script>
 </body>
 </html>

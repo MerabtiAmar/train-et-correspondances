@@ -4,8 +4,9 @@ import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
 import { ALARM_MIN, calendar, googleLink, rideEvent, saveIcs } from "./ics.mjs";
 import { ALERTS_URL, decodeFeed, FEED_URL, prepare } from "./core.mjs";
+import { dotKey, dots, el, icon, show } from "./dom.mjs";
 import { liveRun, parisMidnight } from "./plan.mjs";
-import { lookup, punctLine, punctSentence, shardOf, shares } from "./punctuality.mjs";
+import { lookup, punctLine, punctSentence, shardOf, tenths } from "./punctuality.mjs";
 import { arrOf, dayClass, dayOutcome, dayText, depOf, liveStops, liveSummary, nextDays, recentOf, recentSentence, runsOf, trainNumberOf } from "./train.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -14,21 +15,9 @@ const ymd = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Pari
 const minText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}${m >= 1440 ? " (J+1)" : ""}`;
 const duration = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 const json = (url) => fetch(url).then((r) => (r.ok ? r.json() : null), () => null);
-const SHORT = { "Train TER": "TER", INTERCITES: "Intercités", "INTERCITES de nuit": "Intercités de nuit" };
+const SHORT = { "Train TER": "TER", "TGV INOUI": "TGV", INTERCITES: "Intercités", "INTERCITES de nuit": "Intercités de nuit" };
 const LIVE_EVERY = 120; // seconds between two reads of the live feed
-const CLASSES = [["ok", "à l'heure"], ["5", "5 à 15 min"], ["15", "15 min ou plus"], ["x", "supprimé"]];
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false && c !== "") node.append(c instanceof Node ? c : String(c));
-  return node;
-}
-const show = (id, ...nodes) => $(id).replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
+const tone = (delay) => (delay >= 15 ? "bad" : delay >= 5 ? "late" : "ok");
 
 const state = { ride: { from: null, to: null }, train: null, stations: {}, meta: null, punct: null, recent: null, tables: {}, days: [], day: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, timer: null };
 const name = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
@@ -77,31 +66,23 @@ function feedRun(run) {
 
 // ---- rendering -----------------------------------------------------------------------------
 
-function bar(d) {
-  const s = shares(d);
-  const parts = [["p-ok", s.onTime], ["p-5", s.late5], ["p-15", s.late15], ["p-x", s.cancelled]];
-  return el("div", { class: "pbar" }, parts.map(([cls, x]) => (x >= 0.005 ? el("span", { class: `pseg ${cls}`, style: `width:${(100 * x).toFixed(1)}%` }) : "")));
-}
-
-function legend() {
-  return el("div", { class: "plegend small muted" }, CLASSES.map(([k, label]) => el("span", {}, el("span", { class: `pdot p-${k}` }), label)));
-}
-
 function alertBox(a) {
   const sev = a.kind === "suppression" ? "sev-high" : a.severe ? "sev-mid" : "sev-low";
-  const text = a.text.length > 260 ? `${a.text.slice(0, 257).trimEnd()}…` : a.text;
-  return el("div", { class: `alert ${sev}`, title: a.text.length > 260 ? a.text : null },
-    el("strong", {}, `⚠ Alerte SNCF · ${a.label}`), text ? el("div", {}, text) : "");
+  const long = a.text.length > 260;
+  const body = el("div", {}, long ? `${a.text.slice(0, 240).trimEnd()}… ` : a.text);
+  if (long) body.append(el("button", { type: "button", class: "btn link", onclick: () => body.replaceChildren(a.text) }, "Lire la suite"));
+  return el("div", { class: `alert ${sev}` }, el("strong", {}, icon("alert"), `Alerte SNCF : ${a.label}`), a.text ? body : "");
 }
 
-const delayWord = (d) => (d >= 1 ? `+${Math.round(d)} min` : "à l'heure");
+const clock = () => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(new Date(state.feed.timestamp * 1000));
 
+/** Where the train is now, from the live feed: a banner above its stops. */
 function liveLine(sum) {
   if (!sum) return "";
-  if (sum.kind === "cancelled") return el("p", { class: "high" }, el("strong", {}, "En direct : supprimé"), " (flux temps réel SNCF).");
-  const cls = sum.delay >= 15 ? "high" : sum.delay >= 5 ? "mid" : "low";
-  const where = sum.kind === "arrived" ? `arrivé à ${name(sum.uic)}` : sum.first ? `au départ de ${name(sum.uic)}` : `prochain arrêt ${name(sum.uic)}`;
-  return el("p", {}, el("strong", { class: cls }, `En direct : ${delayWord(sum.delay)}`), ` · ${where} (mis à jour à ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(new Date(state.feed.timestamp * 1000))}).`);
+  if (sum.kind === "cancelled") return el("p", { class: "banner live-banner bad" }, icon("live"), el("strong", {}, "En direct : supprimé"), " (annonce SNCF).");
+  const late = sum.delay >= 1 ? `${Math.round(sum.delay)} min de retard` : "à l'heure";
+  const where = sum.kind === "arrived" ? `Arrivé à ${name(sum.uic)}` : sum.first ? `Au départ de ${name(sum.uic)}` : `Prochain arrêt : ${name(sum.uic)}`;
+  return el("p", { class: `banner live-banner ${tone(sum.delay)}` }, icon("live"), el("strong", {}, `En direct : ${late}.`), el("span", {}, `${where}. Mis à jour à ${clock()}.`));
 }
 
 function stopRow(run, s, i, live) {
@@ -109,12 +90,12 @@ function stopRow(run, s, i, live) {
   const ls = live?.get(s.uic);
   const t = i === 0 ? depOf(s) : arrOf(s);
   const dep = !last && i > 0 && s.dep >= 0 && s.arr >= 0 && s.dep !== s.arr ? el("span", { class: "muted" }, `dép. ${minText(s.dep)}`) : "";
-  const liveTag = ls?.skipped ? el("span", { class: "high" }, "supprimé") : ls?.delay >= 1 ? el("span", { class: ls.delay >= 15 ? "high" : "mid" }, `+${Math.round(ls.delay)} min`) : "";
+  const liveTag = ls?.skipped ? el("span", { class: "bad" }, "supprimé") : ls?.delay >= 1 ? el("span", { class: tone(ls.delay) }, `+${Math.round(ls.delay)} min`) : "";
   let punct = el("div", { class: "s-punct" }, "départ");
   if (i > 0) {
     const d = state.meta && lookup(state.meta, { [shardOf(state.meta, run.train)]: state.punct }, run.train, s.uic, run.category);
     punct = d
-      ? el("div", { class: "s-punct", "data-tip": punctSentence(d, name(s.uic)) }, bar(d), punctLine(d), d.from === "category" ? " (moyenne de la catégorie)" : "")
+      ? el("div", { class: "s-punct" }, dots(tenths(d), punctSentence(d, name(s.uic))), el("span", {}, punctLine(d), d.from === "category" ? " (moyenne des trains du même type)" : ""))
       : "";
   }
   const mine = s.uic === state.ride.from || s.uic === state.ride.to;
@@ -131,14 +112,14 @@ function runCard(run) {
   const live = fr ? liveStops(fr) : null;
   const alerts = tripAlerts(state.alerts, run);
   return el("article", { class: "card" },
-    el("div", { class: "rhead" },
-      el("h2", {}, `${name(first.uic)} → ${name(last.uic)}`),
-      el("span", { class: "muted small" }, `${minText(depOf(first))} → ${minText(arrOf(last))} · ${duration(arrOf(last) - depOf(first))} · ${run.stops.length} gares`)),
+    el("div", { class: "run-head" },
+      el("h2", {}, name(first.uic), el("span", { class: "arrow" }, " → "), name(last.uic)),
+      el("span", { class: "mono" }, `${minText(depOf(first))} → ${minText(arrOf(last))} · ${duration(arrOf(last) - depOf(first))}`)),
     liveLine(fr ? liveSummary(fr, nowS()) : null),
     alerts.map(alertBox),
+    el("p", { class: "note" }, `${run.stops.length} gares. Sous chacune : comment ce train y est arrivé, sur 10 arrivées ces 4 dernières semaines.`),
+    dotKey(),
     el("ol", { class: "stops" }, run.stops.map((s, i) => stopRow(run, s, i, live))),
-    el("p", { class: "muted small" }, "Sous chaque gare : sa ponctualité à l'arrivée ces 4 dernières semaines («\u00a015 min+\u00a0» : 15 min de retard ou plus, ou supprimé)."),
-    legend(),
     calendarBox(run));
 }
 
@@ -163,14 +144,14 @@ function calendarBox(run) {
   };
   const event = () => ({ ...rideEvent(run, from, to, parisMidnight(run.day), { name, tag, base: location.origin }), alarmMin: ALARM_MIN });
   return el("div", { class: "cal" },
-    el("h3", {}, "Ajouter à mon agenda"),
+    el("h3", {}, "Ajouter à l'agenda"),
     el("div", { class: "cal-row" },
-      el("label", {}, "Montée", el("select", { onchange: pick("from") }, run.stops.slice(0, n - 1).map((_, k) => option(k, from, depOf)))),
-      el("label", {}, "Descente", el("select", { onchange: pick("to") }, run.stops.map((_, k) => (k > from ? option(k, to, arrOf) : null))))),
-    el("div", { class: "cal-row" },
-      el("button", { type: "button", class: "chip", onclick: () => saveIcs(calendar([event()], nowS()), `train-${run.train}-${run.day}.ics`) }, "📅 Fichier agenda (.ics)"),
-      el("button", { type: "button", class: "chip", onclick: () => window.open(googleLink(event()), "_blank", "noopener") }, "Google Agenda")),
-    el("p", { class: "muted small" }, `Avec le lien vers cette page et un rappel ${ALARM_MIN} min avant le départ (.ics).`));
+      el("label", {}, "Je monte à", el("select", { onchange: pick("from") }, run.stops.slice(0, n - 1).map((_, k) => option(k, from, depOf)))),
+      el("label", {}, "Je descends à", el("select", { onchange: pick("to") }, run.stops.map((_, k) => (k > from ? option(k, to, arrOf) : null))))),
+    el("div", { class: "actions" },
+      el("button", { type: "button", class: "btn small", onclick: () => saveIcs(calendar([event()], nowS()), `train-${run.train}-${run.day}.ics`) }, icon("calendar"), "Ajouter à l'agenda"),
+      el("button", { type: "button", class: "btn small", onclick: () => window.open(googleLink(event()), "_blank", "noopener") }, icon("external"), "Google Agenda")),
+    el("p", { class: "note" }, `Avec un rappel ${ALARM_MIN} min avant le départ et le lien vers cette page.`));
 }
 
 const tomorrow = () => nextDays(today(), 1)[0];
@@ -181,7 +162,7 @@ function header(run) {
   const cat = SHORT[run.category] ?? run.category;
   const route = `${name(run.stops[0].uic)} → ${name(run.stops.at(-1).uic)}`;
   $("title").textContent = `${cat} ${run.train}`;
-  $("subtitle").textContent = `${route} · horaires, retards en direct et ponctualité gare par gare.`;
+  $("subtitle").textContent = `${route}. Ses arrêts, son retard en direct et sa ponctualité à chaque gare.`;
   document.title = `${cat} ${run.train} ${route} : retards et ponctualité · Train & Correspondances`;
 }
 
@@ -207,22 +188,25 @@ function renderDays() {
   $("days").hidden = false;
 }
 
+/** The archived days as a calendar (weeks in rows, Monday first), one mark per day. */
 function renderRecent() {
   const days = recentOf(state.meta, state.recent, state.train);
   if (!days) return;
-  const detail = el("p", { class: "small", id: "day-detail" }, "Touchez un jour pour le détail.");
-  const square = ({ date, v }) => {
+  const detail = el("p", { class: "day-detail" }, "Touchez un jour pour le détail.");
+  const mark = ({ date, v }) => {
     const text = `${dayText(date)} : ${dayOutcome(v)}`;
-    return el("span", { class: `day p-${dayClass(v) ?? "none"}`, tabindex: "0", role: "img", "aria-label": text, "data-tip": text,
+    return el("span", { class: `d d-${dayClass(v) ?? "none"}`, tabindex: "0", role: "img", "aria-label": text, title: text,
       onclick: () => { detail.textContent = text; }, onfocus: () => { detail.textContent = text; } });
   };
+  const lead = (new Date(`${days[0].date}T12:00:00Z`).getUTCDay() + 6) % 7; // empty cells before the first day
   show("recent", el("section", { class: "card" },
     el("h2", {}, "Ces 4 dernières semaines, jour par jour"),
-    el("p", { class: "muted small" }, `Retard à l'arrivée au terminus · ${dayText(days[0].date)} → ${dayText(days.at(-1).date)}`),
-    el("div", { class: "days" }, days.map(square)),
+    el("p", { class: "note" }, `Son retard à l'arrivée au terminus (du ${dayText(days[0].date)} au ${dayText(days.at(-1).date)})`),
+    el("div", { class: "days" }, ["L", "M", "M", "J", "V", "S", "D"].map((w) => el("span", { class: "wd", "aria-hidden": "true" }, w)),
+      Array.from({ length: lead }, () => el("span", {})), days.map(mark)),
     detail,
-    el("div", { class: "plegend small muted" }, [...CLASSES, ["none", "pas vu"]].map(([k, label]) => el("span", {}, el("span", { class: `pdot p-${k}` }), label))),
-    el("p", { class: "small", style: "margin-top:8px" }, recentSentence(days))));
+    dotKey([["none", "pas vu"]]),
+    el("p", { class: "recent-sum" }, recentSentence(days))));
 }
 
 async function init() {
@@ -254,7 +238,10 @@ async function init() {
   const order = state.days.includes(asked) ? [asked, ...state.days.filter((d) => d !== asked)] : state.days;
   for (const d of order) {
     const runs = await runsFor(d);
-    if (runs?.length) { first = d; break; }
+    if (runs?.length) {
+      first = d;
+      break;
+    }
   }
   const known = first || state.recent?.[n] || state.punct?.[n];
   $("status").textContent = known ? "" : `Aucun train n° ${n} dans les horaires d'aujourd'hui et des 2 jours suivants, ni ces 4 dernières semaines. Vérifiez le numéro sur votre billet.`;

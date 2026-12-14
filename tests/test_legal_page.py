@@ -10,14 +10,21 @@ ANALYTICS = (SITE / "app" / "analytics.mjs").as_uri()
 
 
 @pytest.mark.parametrize("page", ["index.html", "modeles.html", "mentions.html", "train.html"])
-def test_pages_link_the_legal_notice_and_style_their_classes(page):
+def test_pages_share_the_frame_and_style_their_classes(page):
+    """One stylesheet, the same header (brand + Trajets, Un train, Fiabilité) and footer
+    (legal notice, data licences) on every page (docs/DESIGN.md)."""
     html = (SITE / page).read_text(encoding="utf-8")
-    css = html[html.index("<style>") : html.index("</style>")]
+    assert "<style" not in html and '<link rel="stylesheet" href="app/style.css">' in html
+    css = (SITE / "app" / "style.css").read_text(encoding="utf-8")
     used = {c for attr in re.findall(r'class="([^"]+)"', html) for c in attr.split()}
     missing = sorted(c for c in used if not re.search(rf"\.{re.escape(c)}\b", css))
     assert not missing, f"classes without CSS rule: {missing}"
-    assert page == "mentions.html" or 'href="mentions.html"' in html
-    assert "Données SNCF Voyageurs, licence ODbL" in html or page == "mentions.html"
+    nav = html[html.index('<nav class="nav"') : html.index("</nav>")]
+    assert re.findall(r'href="([^"]+)"', nav) == ["./", "train", "modeles"]
+    assert nav.count('aria-current="page"') == (page != "mentions.html")
+    foot = html[html.index('<footer class="site-foot">') :]
+    assert 'href="mentions"' in foot and "Données SNCF Voyageurs, licence ODbL" in foot
+    assert "Licence Mobilités" in foot and "non affilié" in foot
 
 
 def test_legal_page_names_host_sources_and_what_is_stored():

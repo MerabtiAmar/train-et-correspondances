@@ -139,7 +139,9 @@ const shards = { [P.shardOf(meta, "100")]: JSON.parse(readFileSync(input.shard, 
 const known = P.lookup(meta, shards, "100", "87000002", "Train TER");
 const unknown = P.lookup(meta, shards, "424242", "87000002", "Train TER");
 const out = { known, unknown, none: P.lookup(meta, shards, "424242", "87000002", "Bus"), line: P.punctLine(known),
-  sentence: P.punctSentence(known, "Gare B"), fallback: P.punctSentence(unknown, "Gare B"), small: P.pctText(0.003) };""",
+  sentence: P.punctSentence(known, "Gare B"), basis: P.punctBasis(known), fallback: P.punctBasis(unknown),
+  tenths: P.tenths(known), shares: P.shares(known),
+  freq: [0.97, 0.68, 0.12, 0.04, 0.015, 0.002].map(P.freq), oneIn: [0.043, 0.015, 0.3].map(P.oneIn) };""",
         {"meta": str(model / "punctuality.json"), "shard": str(model / "punctuality" / f"{100 % pu.SHARDS}.json")},
         tmp_path,
     )  # fmt: skip
@@ -147,14 +149,27 @@ const out = { known, unknown, none: P.lookup(meta, shards, "424242", "87000002",
     assert out["known"]["p"] == pytest.approx(list(want), abs=0.001)
     assert out["unknown"]["from"] == "category" and out["unknown"]["n"] == 0 and out["none"] is None
     s = want
-    assert (
-        out["line"]
-        == f"à l'heure {round(100 * s[0])} % · 15 min+ {round(100 * (s[2] + s[3] + s[4] + s[5]))} %"
+    sh = out["shares"]  # the traveller's classes: < 5 min, 5-14, 15 or more, cancelled
+    assert sh["ok"] == pytest.approx(s[0], abs=0.001) and sh["late"] == pytest.approx(
+        s[1], abs=0.001
     )
-    assert out["sentence"].startswith("Ces 4 dernières semaines, à Gare B : à l'heure")
-    assert "d'après ses 28 derniers passages observés" in out["sentence"]
-    assert "moyenne des trains de la même catégorie" in out["fallback"]
-    assert out["small"] == "< 1 %"
+    assert sh["bad"] == pytest.approx(s[2] + s[3] + s[4], abs=0.002)
+    assert sh["x"] == pytest.approx(s[5], abs=0.001)
+    t = out["tenths"]  # one dot per train out of 10, largest remainders
+    assert sum(t.values()) == 10 and all(abs(t[k] - 10 * sh[k]) < 1 for k in t)
+    assert out["line"].startswith("à l'heure ")
+    assert out["sentence"].startswith(f"Sur 10 arrivées à Gare B : {t['ok']} à l'heure")
+    assert out["basis"] == "D'après ses 28 derniers passages, ces 4 dernières semaines."
+    assert out["fallback"].startswith("Pas encore d'historique pour ce train")
+    assert out["freq"] == [
+        "presque toujours",
+        "7 fois sur 10",
+        "1 fois sur 10",
+        "rarement (1 fois sur 25)",
+        "rarement (1 fois sur 75)",
+        "très rarement",
+    ]
+    assert out["oneIn"][:2] == [25, 75]
 
 
 def test_recent_tells_how_each_train_ended_each_day():
