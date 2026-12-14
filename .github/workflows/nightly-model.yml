@@ -32,15 +32,14 @@ jobs:
       HF_REPO: AmarMerabti/train-correspondances-gtfs-rt
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 50 # to see whether today's nightly commit is already there
 
-      - name: Already published today?
+      - name: Anything new to publish?
         id: done
+        # GitHub starts scheduled runs hours late: skip only when the last retrain already used the
+        # newest archived day and the timetables are published (scripts/nightly_fresh.py)
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && git log --format=%s | grep -qx "Nightly model $(date -u +%F)"; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && python3 scripts/nightly_fresh.py; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "today's nightly run is already published: nothing to do"
           fi
 
       - uses: astral-sh/setup-uv@v6

@@ -245,6 +245,13 @@ def main() -> int:
     days = [today + timedelta(days=k) for k in range(3)]
     sizes = write_all(args.data, args.out, days, all_pairs)
     punct = write_punctuality(table, latest_static(args.data), days, args.out)
+    # newest archived day used, for the workflow's freshness check (scripts/nightly_fresh.py)
+    newest = sorted(
+        p.parent.name.removeprefix("date=") for p in args.data.glob("reduced/date=*/day.parquet")
+    )
+    (args.out / "model" / "archive.json").write_text(
+        json.dumps({"newest_day": newest[-1] if newest else None}), encoding="utf-8"
+    )
     sizes["model/punctuality*"] = sum(punct.values())
     print("site data:", {k: f"{v // 1024} KB" for k, v in sizes.items()})
     size = (args.out / "model" / "connection.json").stat().st_size

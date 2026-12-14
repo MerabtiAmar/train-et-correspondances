@@ -176,3 +176,23 @@ def test_github_workflows_are_valid_yaml():
     for wf in (ROOT / ".github" / "workflows").glob("*.yml"):
         doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
         assert doc["jobs"], wf.name
+
+
+def test_nightly_runs_unless_the_newest_archived_day_is_already_used():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "nightly_fresh", ROOT / "scripts" / "nightly_fresh.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.up_to_date("2026-12-13", "2026-12-13", True)  # nothing new: skip
+    assert not mod.up_to_date("2026-12-13", "2026-12-12", True)  # a new day was archived: run
+    assert not mod.up_to_date("2026-12-13", "2026-12-13", False)  # timetables to refresh: run
+    assert not mod.up_to_date(None, "2026-12-13", True) and not mod.up_to_date(
+        "2026-12-13", None, True
+    )
+    wf = (ROOT / ".github" / "workflows" / "nightly-model.yml").read_text(encoding="utf-8")
+    assert "python3 scripts/nightly_fresh.py" in wf
+    demo = (ROOT / "src" / "tc" / "learn" / "demo_model.py").read_text(encoding="utf-8")
+    assert '"archive.json"' in demo and "newest_day" in demo
