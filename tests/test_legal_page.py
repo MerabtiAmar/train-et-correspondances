@@ -9,7 +9,7 @@ SITE = ROOT / "site"
 ANALYTICS = (SITE / "app" / "analytics.mjs").as_uri()
 
 
-@pytest.mark.parametrize("page", ["index.html", "modeles.html", "mentions.html"])
+@pytest.mark.parametrize("page", ["index.html", "modeles.html", "mentions.html", "train.html"])
 def test_pages_link_the_legal_notice_and_style_their_classes(page):
     html = (SITE / page).read_text(encoding="utf-8")
     css = html[html.index("<style>") : html.index("</style>")]

@@ -1,11 +1,9 @@
 import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
-import { arrivalsAt, busiestStations, connections, decodeFeed, prepare, runState } from "./core.mjs";
+import { ALERTS_URL, arrivalsAt, busiestStations, connections, decodeFeed, FEED_URL, prepare, runState } from "./core.mjs";
 import { lookup, pctText, punctBasis, punctLine, punctSentence, shardOf, shares } from "./punctuality.mjs";
 import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
-const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
-const ALERTS_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts";
 const $ = (id) => document.getElementById(id);
 const nowS = () => Date.now() / 1000;
 const ymd = (epoch) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(epoch * 1000)).replaceAll("-", "");
@@ -445,7 +443,7 @@ function journeyDetails(j, later, tl, now) {
     rows.push(el("div", { class: "tl-row tl-ride" },
       el("div", { class: "tl-time" }),
       el("div", { class: "tl-rail" }),
-      el("div", { class: "tl-body" }, el("strong", {}, trainTag(leg.trip)),
+      el("div", { class: "tl-body" }, el("strong", {}, el("a", { href: `train?n=${leg.trip.train}`, target: "_blank", rel: "noopener", title: "Horaires, retards et ponctualité de ce train" }, trainTag(leg.trip))),
         terminus !== b.uic ? ` direction ${stationName(terminus)}` : "", ` · ${duration(arr(b) - dep(a))}`,
         live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "",
         tripAlerts(state.alerts, leg.trip).map(alertBox), punctBox(leg))));

@@ -3,7 +3,8 @@
 # ruff: noqa: E501  (small fixtures and JavaScript snippets read better unwrapped)
 
 import json
-from datetime import date, timedelta
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import polars as pl
@@ -17,16 +18,34 @@ D0 = date(2026, 11, 20)
 TRIP = "OCESN{train}F1187_F:TER:FR:Line::{line}::87000001:87000009:5:1000:20261231"
 
 
+DELAY = {0: 1.0, 1: 7.0, 2: 20.0, 3: 40.0, 4: 70.0, 5: None}  # minutes late for each class
+
+
 def table(rows):
-    """rows: (days back, train, line, uic, label) -> learning-table-like frame."""
-    return pl.DataFrame(
-        [
-            {"service_date": D0 + timedelta(days=27 - back), "train": t, "brand": "TER", "line": line,
-             "uic": uic, "label": label, "category": "Train TER", "is_first": False, "is_added": False}
-            for back, t, line, uic, label in rows
-        ],
-        schema_overrides={"label": pl.Int8},
-    )  # fmt: skip
+    """rows: (days back, train, line, uic, label) -> learning-table-like frame; stations are
+    served in the order of their codes, 10 min apart."""
+    out = []
+    for back, t, line, uic, label in rows:
+        day = D0 + timedelta(days=27 - back)
+        out.append(
+            {
+                "service_date": day,
+                "start_date": day.strftime("%Y%m%d"),
+                "trip_id": f"T{t}",
+                "train": t,
+                "brand": "TER",
+                "line": line,
+                "uic": uic,
+                "label": label,
+                "delay_min": DELAY[label],
+                "planned": datetime.combine(day, datetime.min.time())
+                + timedelta(minutes=10 * int(uic[-2:])),
+                "category": "Train TER",
+                "is_first": False,
+                "is_added": False,
+            }
+        )
+    return pl.DataFrame(out, schema_overrides={"label": pl.Int8})  # fmt: skip
 
 
 def history_rows():
@@ -101,6 +120,13 @@ def test_files_written_for_the_site_and_read_by_the_browser(tmp_path):
     assert shard["100"]["87000002"][0] == 28  # passages observed
     assert "555" not in json.dumps(sorted(sizes))  # coaches are not in the timetables either
     assert all(len(v) == 6 for v in shard["100"].values())
+    assert meta["recent"] == {"first": D0.isoformat(), "days": 28}
+    recent = json.loads((model / "recent" / f"{100 % pu.SHARDS}.json").read_text(encoding="utf-8"))
+    assert recent["100"][:2] == [20, 1] and len(recent["100"]) == 28  # late 15-30 one day in 2
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = {e.text for e in ET.parse(tmp_path / "site" / "sitemap.xml").findall("s:url/s:loc", ns)}
+    assert {f"{pu.SITE_URL}/train?n={t}" for t in ("100", "200", "400", "999")} <= locs
+    assert not any(loc.endswith("=555") for loc in locs)  # coaches have no page
 
     targets = pl.DataFrame(
         {"brand": ["TER"], "line": ["L1"], "uic": ["87000002"], "train": ["100"]}
@@ -129,3 +155,40 @@ const out = { known, unknown, none: P.lookup(meta, shards, "424242", "87000002",
     assert "d'après ses 28 derniers passages observés" in out["sentence"]
     assert "moyenne des trains de la même catégorie" in out["fallback"]
     assert out["small"] == "< 1 %"
+
+
+def test_recent_tells_how_each_train_ended_each_day():
+    rows = []
+    for back in range(4):  # 11 other trains every day: day 4 back, with one run, is partial
+        rows += [(back, "200", "L1", "87000002", 0), (back, "200", "L1", "87000003", 0)]
+        rows += [(back, str(500 + k), "L1", "87000003", 0) for k in range(10)]
+    rows += [(3, "100", "L1", "87000002", 0), (3, "100", "L1", "87000003", 1)]  # +7 min at the end
+    rows += [(2, "100", "L1", "87000002", 5), (2, "100", "L1", "87000003", 5)]  # cancelled
+    rows += [(1, "100", "L1", "87000002", 0), (1, "100", "L1", "87000003", 5)]  # stopped short
+    rows += [(4, "300", "L1", "87000003", 0)]
+    twice = table([(3, "100", "L1", "87000004", 4)]).with_columns(pl.lit("T100b").alias("trip_id"))
+    days, runs = pu.recent(pl.concat([table(rows), twice]))
+    assert days == [D0 + timedelta(days=k) for k in range(24, 28)]
+    assert runs["100"] == [7, -1, -2, None]  # the run with most stops wins; not seen on day 4
+    assert runs["200"] == [1, 1, 1, 1] and "300" not in runs
+
+
+def test_history_follows_line_ids_renewed_with_the_timetable():
+    hist = pu.history(table([
+        (0, "100", "OLD", "87000002", 0), (0, "200", "OLD", "87000002", 0), (0, "300", "KEEP", "87000002", 0),
+    ]))  # fmt: skip
+    tg = pl.DataFrame({
+        "train": ["100", "300", "400"], "uic": ["87000002"] * 3, "brand": ["TER"] * 3,
+        "line": ["NEW", "KEEP", "NEW2"], "category": ["Train TER"] * 3,
+    })  # fmt: skip
+    aligned = pu.align_lines(hist, tg).sort("train")
+    assert aligned["line"].to_list() == ["NEW", "NEW", "KEEP"]  # 200: its line moved with 100
+    assert aligned.columns == hist.columns and aligned.height == hist.height
+
+
+def test_sitemap_lists_one_page_per_train():
+    xml = pu.sitemap(["100", "6611"], base="https://example.org")
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = [e.text for e in ET.fromstring(xml).findall("s:url/s:loc", ns)]
+    assert locs == ["https://example.org/", "https://example.org/modeles",
+                    "https://example.org/train?n=100", "https://example.org/train?n=6611"]  # fmt: skip

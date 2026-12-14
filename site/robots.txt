@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://train-correspondances.merabtiamar91.workers.dev/sitemap.xml

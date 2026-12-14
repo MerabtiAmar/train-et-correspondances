@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ponctualité d'un train par son numéro · Train &amp; Correspondances</title>
+  <meta name="description" content="Horaires, retards en direct et ponctualité gare par gare d'un train SNCF (TGV, Intercités, TER) ces 4 dernières semaines, à partir de son numéro.">
+  <style>
+    :root { --bg: #f6f6f3; --fg: #1d1d1b; --muted: #5b5b57; --card: #ffffff; --accent: #0b6e4f; --line: #e2e2dc;
+            --low: #1f7a45; --mid: #a66300; --high: #c0392b; --soft: #eef3f0; --lowbg: #e5f3ea; --midbg: #fbf0dc; --highbg: #fbe6e3; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #141513; --fg: #ececea; --muted: #a3a39d; --card: #1d1e1b; --accent: #4fc49b; --line: #33342f;
+              --low: #5fd3a5; --mid: #f0a43a; --high: #ff7b6b; --soft: #252b27; --lowbg: #1d3328; --midbg: #3a2e17; --highbg: #3d221f; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 16px 40px; }
+    h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0; }
+    p { margin: 0 0 8px; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); } .small { font-size: .85rem; }
+    .high { color: var(--high); } .mid { color: var(--mid); } .low { color: var(--low); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; }
+    .back { display: inline-block; margin-bottom: 12px; font-size: .9rem; }
+    form.find { display: flex; gap: 8px; }
+    form.find input { flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    form.find input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    form.find button { font: inherit; font-weight: 600; padding: 0 18px; border: none; border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer; }
+    label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+    .whenbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; }
+    .whenbar button { font: inherit; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+    .whenbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .rhead { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+    /* stops: time | rail with a dot | station, then its punctuality */
+    .stops { list-style: none; padding: 0; margin: 12px 0 0; }
+    .stop { display: grid; grid-template-columns: 66px 18px 1fr; column-gap: 8px; }
+    .s-time { font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 0 10px; line-height: 1.3; }
+    .s-time span { display: block; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+    .s-rail { position: relative; }
+    .s-rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--accent); }
+    .stop:first-child .s-rail::before { top: 14px; }
+    .stop:last-child .s-rail::before { bottom: auto; height: 14px; }
+    .s-rail::after { content: ""; position: absolute; left: 50%; top: 14px; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+                     border-radius: 50%; border: 3px solid var(--accent); background: var(--card); }
+    .stop.skipped .s-name { text-decoration: line-through; }
+    .s-body { padding: 4px 0 10px; min-width: 0; }
+    .s-name { font-weight: 600; line-height: 1.3; }
+    .s-punct { font-size: .8rem; color: var(--muted); }
+    .pbar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--soft); margin: 4px 0 2px; max-width: 240px; }
+    .pseg { display: block; height: 100%; } .p-ok { background: var(--low); } .p-5 { background: var(--mid); opacity: .55; }
+    .p-15 { background: var(--high); opacity: .8; } .p-x { background: var(--fg); opacity: .75; }
+    .p-none { background: transparent; border: 1px dashed var(--muted); opacity: .6; }
+    .plegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 0 0; }
+    .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+    .days { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 4px; }
+    .day { width: 22px; height: 22px; border-radius: 5px; }
+    .alert { margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; font-size: .88rem; line-height: 1.4; }
+    .alert.sev-high { background: var(--highbg); } .alert.sev-high strong { color: var(--high); }
+    .alert.sev-mid { background: var(--midbg); } .alert.sev-mid strong { color: var(--mid); }
+    .alert.sev-low { background: var(--soft); } .alert.sev-low strong { color: var(--muted); }
+    [data-tip] { position: relative; }
+    @media (hover: hover) and (pointer: fine) {
+      [data-tip]:hover::after {
+        content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+        width: max-content; max-width: 300px; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
+        background: var(--fg); color: var(--bg); font-size: .8rem; font-weight: 400; line-height: 1.4; white-space: normal; pointer-events: none;
+      }
+    }
+    footer { color: var(--muted); font-size: .82rem; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="./">← Chercher un trajet</a>
+    <h1 id="title">Un train par son numéro</h1>
+    <p id="subtitle" class="muted">Horaires, retards en direct et ponctualité gare par gare ces 4 dernières semaines.</p>
+
+    <form id="find" class="card find" autocomplete="off">
+      <div style="flex:1;min-width:0">
+        <label for="n">Numéro du train (sur votre billet)</label>
+        <div style="display:flex;gap:8px">
+          <input id="n" inputmode="numeric" placeholder="ex. 6611" aria-label="Numéro du train">
+          <button type="submit">Voir</button>
+        </div>
+      </div>
+    </form>
+
+    <p id="status" class="muted small"></p>
+    <section id="days" class="whenbar" role="group" aria-label="Jour" hidden></section>
+    <section id="runs" aria-live="polite"></section>
+    <section id="recent"></section>
+
+    <details class="card">
+      <summary><strong>Comment c'est calculé</strong></summary>
+      <ul>
+        <li>Horaires : données ouvertes SNCF (plan de transport publié), pour aujourd'hui et les 2 jours suivants.</li>
+        <li>En direct : retards et suppressions du flux temps réel SNCF, quand le train circule (le flux couvre l'heure qui vient et les arrêts déjà passés).</li>
+        <li>Ponctualité à chaque gare : ce qui est arrivé à ce train à cette gare ces 4 dernières semaines, les jours récents comptant davantage. « À l'heure » : moins de 5 min de retard. Avec peu de passages observés, l'estimation s'appuie sur les trains de la même ligne à la même gare.</li>
+        <li>Jour par jour : retard à l'arrivée au terminus, d'après la dernière estimation du flux temps réel avant le passage du train.</li>
+      </ul>
+    </details>
+
+    <footer>
+      <p>Données SNCF Voyageurs, licence ODbL. <a href="./">Chercher un trajet</a> · <a href="modeles.html">Suivi des modèles</a> · <a href="mentions.html">Mentions légales et confidentialité</a>.
+        Estimation indicative, sans garantie : vérifiez les informations officielles avant de voyager. Projet indépendant, non affilié à la SNCF.</p>
+    </footer>
+  </main>
+  <script type="module" src="app/trainpage.mjs"></script>
+</body>
+</html>

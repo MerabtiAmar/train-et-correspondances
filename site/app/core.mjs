@@ -50,6 +50,10 @@ class Reader {
   }
 }
 
+// SNCF GTFS-RT feeds (transport.data.gouv.fr proxy, CORS open): trip updates and service alerts.
+export const FEED_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
+export const ALERTS_URL = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts";
+
 const utf8 = new TextDecoder();
 export const TRIP_CANCELED = 3;
 export const STOP_SKIPPED = 1;

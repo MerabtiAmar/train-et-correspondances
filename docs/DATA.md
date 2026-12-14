@@ -70,7 +70,9 @@ In practice (audit 2026-12-01, ~1 500 alerts/day): `cause` is OTHER_CAUSE in 89 
 `effect` is always UNKNOWN_EFFECT, so they carry no information; `header_text` is always present and
 every alert names a trip, so the text is the useful field (works, strikes, incidents via NLP).
 Site files of train punctuality (`site/model/punctuality.json` + `punctuality/<train mod 64>.json`,
-`tc.learn.punctuality`, ADR 0016): class distribution per train and arrival station.
+`tc.learn.punctuality`, ADR 0016): class distribution per train and arrival station; with
+`recent/<train mod 64>.json` (ADR 0017): per train, minutes late at its terminus each archived day
+(-1 cancelled, -2 stopped before its terminus, null not seen), from `punctuality.json` `recent.first`.
 The nightly job downloads the alert days too: `tc.learn.alert_features` turns the text into
 per-train features of the same-day model (ADR 0014; same rules in `site/app/alerts.mjs`).
 

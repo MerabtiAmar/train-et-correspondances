@@ -13,14 +13,20 @@ Files (site/model/):
 - punctuality/<train number mod SHARDS>.json: {train: {uic: [n, p1, p2, p3, p4, p5]}}, p in per
   mille of the classes 5-15, 15-30, 30-60, >= 60 min and cancelled (on time, < 5 min, is the
   rest), n = passages observed. Every station of every train of the published timetables, the
-  origin excepted (nobody arrives there).
+  origin excepted (nobody arrives there);
+- recent/<train number mod SHARDS>.json: {train: [v, ...]}, how the train ended each archived day
+  from punctuality.json's recent.first on: minutes late at its terminus (>= 0), -1 cancelled, -2
+  stopped before its terminus, null not seen (not running or not observed). Page per train
+  (site/train.html) and the sitemap listing those pages (sitemap.xml at the site root).
 """
 
 from __future__ import annotations
 
 import json
-from datetime import date
+import os
+from datetime import date, timedelta
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 import numpy as np
 import polars as pl
@@ -28,7 +34,7 @@ import polars as pl
 from tc.learn.metrics import brier, brier_multi, ece
 from tc.learn.recency import recency_weights
 from tc.learn.site_data import CAT_RE, COACH, TRAIN_RE
-from tc.learn.table import CLASSES, N_CLASSES, ROUTE_RE, booking_horizon
+from tc.learn.table import CANCELLED, CLASSES, N_CLASSES, ROUTE_RE, booking_horizon
 
 CHAIN: tuple[tuple[str, ...], ...] = (
     ("brand",),
@@ -42,11 +48,40 @@ SHARDS = 64
 HELD_OUT_DAYS = 4
 COUNTS = [f"c{k}" for k in range(N_CLASSES)]
 EVENTS = {"late_5": [1, 2, 3, 4, 5], "late_15": [2, 3, 4, 5], "cancelled": [5]}
+FULL_DAY = 0.3  # a day with fewer runs than this share of the median day is partial (edges)
+SITE_URL = os.environ.get("SITE_URL", "https://train-correspondances.merabtiamar91.workers.dev")
 
 
 def history(table: pl.DataFrame) -> pl.DataFrame:
     """Stops of the published plan where a traveller can arrive (the origin excepted)."""
     return booking_horizon(table).filter(~pl.col("is_first"))
+
+
+def align_lines(hist: pl.DataFrame, tg: pl.DataFrame) -> pl.DataFrame:
+    """History under the line ids of the published timetables (targets).
+
+    SNCF renews some line ids with the timetable (annual change of 2026-12-13): without this, the
+    trains of those lines lose their history at the line and train levels until it builds up
+    again, and get the brand average at every station. Each train still running takes its current
+    line; the other trains of an old line take the line most of its running trains moved to.
+    """
+    if tg.height == 0 or hist.height == 0:
+        return hist
+    now = tg.group_by("brand", "train").agg(pl.col("line").mode().sort().first().alias("_new"))
+    moved = (
+        hist.select("brand", "line", "train")
+        .unique()
+        .join(now, on=["brand", "train"])
+        .filter(pl.col("line") != pl.col("_new"))
+        .group_by("brand", "line")
+        .agg(pl.col("_new").mode().sort().first().alias("_map"))
+    )
+    return (
+        hist.join(now, on=["brand", "train"], how="left")
+        .join(moved, on=["brand", "line"], how="left")
+        .with_columns(pl.coalesce("_new", "_map", "line").alias("line"))
+        .drop("_new", "_map")
+    )
 
 
 def _counts(df: pl.DataFrame, keys: list[str]) -> pl.DataFrame:
@@ -143,6 +178,59 @@ def targets(static: Path, days: list[date]) -> pl.DataFrame:
     )
 
 
+def recent(table: pl.DataFrame) -> tuple[list[date], dict[str, list[int | None]]]:
+    """Days and, per train, how it ended each day (see the module docstring for the codes).
+
+    One run per train and day (the one with most stops when a number runs twice); partial days at
+    the edges of the archive are left out.
+    """
+    hist = history(table)
+    if hist.height == 0:
+        return [], {}
+    last = pl.col("planned").arg_max()
+    runs = hist.group_by("service_date", "start_date", "trip_id", "train").agg(
+        pl.len().alias("stops"),
+        (pl.col("label") == CANCELLED).all().alias("all_cancelled"),
+        pl.col("label").get(last).alias("last_label"),
+        pl.col("delay_min").get(last).alias("last_delay"),
+    )
+    per_day = runs.group_by("service_date").len()
+    full = per_day.filter(pl.col("len") >= FULL_DAY * per_day["len"].median())["service_date"]
+    runs = runs.filter(pl.col("service_date").is_in(full.implode()))
+    if runs.height == 0:
+        return [], {}
+    runs = runs.sort(["stops", "trip_id"], descending=[True, False]).unique(
+        ["train", "service_date"], keep="first"
+    )
+    value = (
+        pl.when(pl.col("all_cancelled"))
+        .then(-1)
+        .when(pl.col("last_label") == CANCELLED)
+        .then(-2)
+        .otherwise(pl.col("last_delay").clip(lower_bound=0).round(0))
+        .cast(pl.Int32)
+        .alias("v")
+    )
+    runs = runs.select("train", "service_date", value)
+    first, end = runs["service_date"].min(), runs["service_date"].max()
+    days = [first + timedelta(days=k) for k in range((end - first).days + 1)]
+    out: dict[str, list[int | None]] = {}
+    for train, day, v in runs.sort("train", "service_date").iter_rows():
+        out.setdefault(train, [None] * len(days))[(day - first).days] = v
+    return days, out
+
+
+def sitemap(trains: list[str], base: str = SITE_URL) -> str:
+    """sitemap.xml: the search page, the model monitoring page and one page per train."""
+    pages = [f"{base}/", f"{base}/modeles"] + [f"{base}/train?n={t}" for t in trains]
+    urls = "".join(f"<url><loc>{escape(u)}</loc></url>\n" for u in pages)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}</urlset>\n"
+    )
+
+
 def per_mille(p: np.ndarray) -> list[list[int]]:
     """Classes 1..5 in per mille, rounded so that class 0 (the rest) stays >= 0."""
     m = np.rint(p[:, 1:] * 1000).astype(int)
@@ -154,13 +242,18 @@ def write(table: pl.DataFrame, static: Path | None, days: list[date], out: Path)
     hist = history(table)
     model_dir = out / "model"
     shard_dir = model_dir / "punctuality"
-    shard_dir.mkdir(parents=True, exist_ok=True)
-    for old in shard_dir.glob("*.json"):
-        old.unlink()
+    recent_dir = model_dir / "recent"
+    for folder in (shard_dir, recent_dir):
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("*.json"):
+            old.unlink()
+    tg = targets(static, days) if static is not None else None
+    if tg is not None:
+        hist = align_lines(hist, tg)
     fitted = fit(hist)
     shards: dict[int, dict] = {}
-    if static is not None:
-        tg = targets(static, days).join(fitted["n"], on=["train", "uic"], how="left")
+    if tg is not None:
+        tg = tg.join(fitted["n"], on=["train", "uic"], how="left")
         tg = tg.with_columns(pl.col("n").fill_null(0))
         rows = per_mille(predict(fitted, tg))
         for (train, uic, n), r in zip(
@@ -171,6 +264,10 @@ def write(table: pl.DataFrame, static: Path | None, days: list[date], out: Path)
     cat_p = cat.select(COUNTS).to_numpy()
     cat_p = cat_p / np.maximum(cat_p.sum(axis=1, keepdims=True), 1e-12)
     dates = hist["service_date"]
+    recent_days, runs = recent(table)
+    recent_shards: dict[int, dict] = {}
+    for train, values in runs.items():
+        recent_shards.setdefault(int(train) % SHARDS, {})[train] = values
     meta = {
         "about": "Punctuality of each train at each station (tc.learn.punctuality).",
         "classes": list(CLASSES),
@@ -179,9 +276,11 @@ def write(table: pl.DataFrame, static: Path | None, days: list[date], out: Path)
         "shards": SHARDS,
         "by_category": dict(zip(cat["category"].to_list(), per_mille(cat_p), strict=True)),
         "held_out": held_out(hist),
+        "recent": {"first": str(recent_days[0]), "days": len(recent_days)} if recent_days else None,
     }
     files = {"model/punctuality.json": meta}
     files |= {f"model/punctuality/{k}.json": v for k, v in sorted(shards.items())}
+    files |= {f"model/recent/{k}.json": v for k, v in sorted(recent_shards.items())}
     sizes = {}
     for name, payload in files.items():
         path = out / name
@@ -189,4 +288,7 @@ def write(table: pl.DataFrame, static: Path | None, days: list[date], out: Path)
             json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
         sizes[name] = path.stat().st_size
+    trains = sorted({t for s in shards.values() for t in s} | set(runs), key=lambda t: (len(t), t))
+    (out / "sitemap.xml").write_text(sitemap(trains), encoding="utf-8")
+    sizes["sitemap.xml"] = (out / "sitemap.xml").stat().st_size
     return sizes
