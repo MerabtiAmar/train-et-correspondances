@@ -25,4 +25,8 @@ Status: accepted (2026-12-14)
   where to look (ticket, app, e-mail, station screens), what not to type, and what to do without
   a number (TER tickets are often valid on several trains: search the journey instead). It opens
   by itself when the number is missing or unknown.
-- No exact ticket layout is claimed: it changes with the seller; no official page shows it.
+- The example follows the layout of a real SNCF Connect TGV INOUI e-ticket (number under the
+  departure station, after « TGV INOUI »; facts in `.claude/rules/tickets.md`), with a real train
+  (6703 Paris Gare de Lyon 09h20 -> Dijon 10h56) and the two numbers people mistake for it
+  (« Dossier voyage », 6 letters; « N° e-billet », 9 digits, refused by the field). Other sellers
+  differ: the example says so.

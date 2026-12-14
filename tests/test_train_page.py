@@ -38,7 +38,7 @@ const run = (cancelled) => ({ cancelled, stops: [
   { uic: "B", actual: 200, delayMin: 6, skipped: false }, { uic: "C", actual: 300, delayMin: 8, skipped: false }] });
 const out = {
   runs: T.runsOf(input.tt, "100"), none: T.runsOf(input.tt, "999"),
-  numbers: ["TGV 06611", " n° 891401 ", "abc", null].map(T.trainNumberOf),
+  numbers: ["TGV 06611", " n° 891401 ", "abc", null, "985120531"].map(T.trainNumberOf),
   next: T.nextDays("20261231"), dayText: T.dayText("2026-11-20"), dayText2: T.dayText("20261218"),
   first: days[0], last: days.at(-1), n: days.length, unknown: T.recentOf(meta, shard, "424242"),
   sentence: T.recentSentence(days), unseen: T.recentSentence([{ date: "2026-11-20", v: null }]),
@@ -53,7 +53,7 @@ const out = {
     assert out["runs"] == [{"train": "100", "category": "Train TER", "day": "20261218", "stops": [
         {"uic": "87000001", "arr": -1, "dep": 600}, {"uic": "87000002", "arr": 610, "dep": 612},
         {"uic": "87000003", "arr": 630, "dep": -1}]}]  # fmt: skip
-    assert out["none"] == [] and out["numbers"] == ["6611", "891401", None, None]
+    assert out["none"] == [] and out["numbers"] == ["6611", "891401", None, None, None]
     assert out["next"] == ["20270101", "20270102"]
     assert out["dayText"] == "ven. 20 nov." and out["dayText2"] == "ven. 18 déc."
     assert out["n"] == 28 and out["unknown"] is None

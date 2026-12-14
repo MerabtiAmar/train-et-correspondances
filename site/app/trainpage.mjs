@@ -1,4 +1,4 @@
-// Page per train (train.html?n=6611): its runs today and the next 2 days with live delays, SNCF
+// Page per train (train.html?n=6703): its runs today and the next 2 days with live delays, SNCF
 // alerts and its punctuality at each station, then how it ended each of the last archived days.
 import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
@@ -224,7 +224,9 @@ async function init() {
     const n = trainNumberOf($("n").value);
     if (n) location.search = `?n=${n}`;
     else {
-      $("status").textContent = "Entrez le numéro du train : des chiffres, par exemple 6611.";
+      $("status").textContent = /\d{7}/.test($("n").value)
+        ? "Ce numéro est trop long : c'est sans doute le numéro d'e-billet. Le numéro du train a 4 à 6 chiffres."
+        : "Entrez le numéro du train : des chiffres, par exemple 6703.";
       showHelp(true);
     }
   });

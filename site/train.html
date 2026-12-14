@@ -34,27 +34,30 @@
           <label for="n">Numéro du train</label>
           <button id="n-help-toggle" class="help-link" type="button" aria-expanded="false" aria-controls="n-help"><span class="q" aria-hidden="true">?</span>Où le trouver&nbsp;?</button>
         </div>
-        <p id="n-hint" class="hint">Sur votre billet : 4 à 6 chiffres, par exemple 6611</p>
+        <p id="n-hint" class="hint">Sur votre billet : 4 à 6 chiffres, par exemple 6703</p>
         <input id="n" inputmode="numeric" aria-describedby="n-hint">
       </div>
       <button class="btn primary" type="submit">Voir</button>
       <div id="n-help" class="field-help" hidden>
         <h2>Où trouver le numéro du train&nbsp;?</h2>
-        <div class="ticket" role="img" aria-label="Exemple de billet : le numéro du train, 6611, est écrit juste après le type de train, TGV INOUI.">
-          <div class="t-row"><span>Lundi 15 décembre</span></div>
-          <div class="t-row"><span><span class="mono">07:20</span> Paris Gare de Lyon</span></div>
-          <div class="t-row"><span><span class="mono">09:16</span> Dijon</span></div>
-          <div class="t-row t-train"><span>TGV INOUI <mark class="mono">6611</mark></span><span class="t-arrow">← numéro du train</span></div>
-          <div class="t-row muted"><span>Voiture 4 · Place 58</span></div>
+        <div class="ticket" role="img" aria-label="Exemple d'e-billet : sous la gare de départ, la ligne TGV INOUI 6703, 2e classe, donne le numéro du train : 6703. La référence du dossier et le numéro d'e-billet ne sont pas le numéro du train.">
+          <p class="t-date">MARDI 15 DÉCEMBRE</p>
+          <div class="t-stop"><span class="mono">09h20</span><strong>PARIS GARE DE LYON</strong></div>
+          <div class="t-ride">
+            <div class="t-train"><span>TGV INOUI <mark class="mono">6703</mark> - 2e CLASSE</span><span class="t-arrow">↑ le numéro du train</span></div>
+            <div class="muted">Voiture 4 - Place 58</div>
+          </div>
+          <div class="t-stop"><span class="mono">10h56</span><strong>DIJON</strong></div>
+          <div class="t-other"><span>Dossier voyage : ABCDEF</span><span>N° e-billet : 123456789</span><strong>✕ pas le numéro du train</strong></div>
         </div>
-        <p class="note">Exemple simplifié : la présentation change selon l'endroit où vous avez acheté le billet.</p>
+        <p class="note">Exemple simplifié d'un e-billet SNCF Connect : chez d'autres vendeurs, la présentation change.</p>
         <ul class="steps">
-          <li><strong>Sur le billet ou l'e-billet (PDF)</strong> : juste après le type de train (TGV INOUI, OUIGO, TER, Intercités…), parfois après «&nbsp;N°&nbsp;» ou «&nbsp;Train&nbsp;».</li>
+          <li><strong>Sur le billet ou l'e-billet (PDF)</strong> : juste après le type de train (TGV INOUI, OUIGO, TER, Intercités…), parfois après «&nbsp;N°&nbsp;» ou «&nbsp;Train&nbsp;». Sur un e-billet SNCF Connect, c'est sous la gare de départ.</li>
           <li><strong>Dans l'appli ou sur le site où vous avez acheté le billet</strong> (SNCF Connect, OUIGO…) : ouvrez votre voyage.</li>
           <li><strong>Dans l'e-mail de confirmation</strong>, ou le carnet de voyage que SNCF Connect envoie 2 jours avant le départ.</li>
           <li><strong>En gare</strong> : sur les écrans des départs.</li>
         </ul>
-        <p>Ne tapez pas la référence du dossier (6 lettres et chiffres), ni le numéro de la voiture ou de la place.</p>
+        <p>Ne tapez pas la référence du «&nbsp;Dossier voyage&nbsp;» (6 lettres), ni le «&nbsp;N° e-billet&nbsp;» (9 chiffres), ni la voiture ou la place.</p>
         <p class="tip"><strong>Pas de numéro&nbsp;?</strong> C'est souvent le cas d'un billet TER : il est valable dans plusieurs trains de la journée. Cherchez votre trajet sur la page <a href="./">Trajets</a> : chaque train y a un lien vers sa page.</p>
       </div>
     </form>

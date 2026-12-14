@@ -257,11 +257,16 @@ dialog.sheet .close { float: right; }
 .field-help { flex: 1 1 100%; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .field-help h2 { font-size: 1.05rem; margin-bottom: 10px; }
 .field-help p { margin: 10px 0 0; }
-.ticket { max-width: 380px; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--sunk); font-size: .9rem; }
-.ticket .t-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
-.ticket .mono { margin-right: .4em; }
-.ticket mark { margin: 0 0 0 .2em; padding: 0 4px; border-radius: 4px; background: none; color: var(--ink); font-weight: 700; outline: 3px solid var(--accent); outline-offset: 1px; }
-.ticket .t-train { margin: 6px 0 2px; font-weight: 700; }
+.ticket { max-width: 440px; padding: 14px 16px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--sunk); font-size: .9rem; }
+.t-date { margin: 0 0 8px; font-weight: 800; color: var(--accent); }
+.t-stop { display: flex; align-items: baseline; gap: 12px; }
+.t-stop .mono { width: 3.4em; flex: none; font-weight: 700; }
+.t-ride { margin: 4px 0 4px calc(1.7em - 1px); padding: 6px 0 6px calc(1.7em + 10px); border-left: 3px solid var(--line-2); }
+.t-train { font-weight: 700; }
+.t-train .t-arrow { display: block; margin: 4px 0 2px 5.2em; }
+.ticket mark { margin-left: .3em; padding: 0 4px; border-radius: 4px; background: none; color: var(--ink); font-weight: 700; outline: 3px solid var(--accent); outline-offset: 1px; }
+.t-other { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-2); color: var(--ink-2); font-size: .85rem; }
+.t-other strong { color: var(--ink); }
 .t-arrow { color: var(--accent); font-size: .85rem; font-weight: 700; white-space: nowrap; }
 .steps { margin: 14px 0 0; padding-left: 1.2em; }
 .steps li { margin: 6px 0; }

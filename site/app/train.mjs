@@ -4,10 +4,11 @@
 // punctuality.json's recent.first on, v = minutes late at its terminus (>= 0), -1 cancelled,
 // -2 stopped before its terminus, null not seen (tc/learn/punctuality.py).
 
-/** "6201", " n° 6201 ", "TGV 06201" -> "6201"; no number -> null. */
+/** "6201", " n° 6201 ", "TGV 06201" -> "6201"; no number, or 7 digits and more (the e-ticket
+ *  number has 9) -> null. */
 export function trainNumberOf(text) {
-  const m = String(text ?? "").match(/\d{1,6}/);
-  return m ? String(Number(m[0])) : null;
+  const m = String(text ?? "").match(/\d+/);
+  return m && m[0].length <= 6 ? String(Number(m[0])) : null;
 }
 
 /** Runs of `train` in one timetable file: [{train, category, day, stops: [{uic, arr, dep}]}],
