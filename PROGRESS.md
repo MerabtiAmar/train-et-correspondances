@@ -20,7 +20,6 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
 1. Usability tests over the holidays (docs/interviews/); visits in Cloudflare Web Analytics.
 2. Watch modeles.html (holidays from 12-19); next model lever = information known at booking
    (weather forecasts, announced strikes, school holidays). Later: pages per train, .ics, IDFM RT.
-
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
   page uses the LCEN anonymity option (owner may prefer a name).
