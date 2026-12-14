@@ -4,7 +4,10 @@ an hour before, when the live model does not apply), from what the timetable tel
 Features (site/app/plan.mjs computes the same from geo/timetable-*.json and the tables exported
 here):
 - gap: planned minutes between A's arrival and B's departure (5-30; the site clamps longer ones);
-- hour, weekday: planned arrival of A, Paris time (weekday 1 = Monday);
+- hour: planned arrival of A, Paris time. No weekday: with 4-8 weekends of data, the trees
+  learnt one bad weekend as "weekends are risky" (replay of 10 nights 2026-12-04..13: without it
+  +3.2 % vs the rate table instead of +2.0 %, better 10 nights out of 10 instead of 7, weekends
+  +3.5 % instead of -4.5 %; docs/experiments/2026-12-14-four-week-review.md);
 - run_a: minutes since A left its origin; run_b: minutes since B left its origin (0: starts here);
 - station, train_a, train_b, cat_a, cat_b: smoothed miss rates of past connections at that station,
   with that arriving / departing train number, with that arriving / departing category (null
@@ -35,7 +38,7 @@ from tc.learn.recency import recency_weights
 from tc.learn.site_data import connection_rates
 
 PARIS = "Europe/Paris"
-FEATURES = ["gap", "hour", "weekday", "run_a", "run_b"] + [
+FEATURES = ["gap", "hour", "run_a", "run_b"] + [
     "station",
     "train_a",
     "train_b",

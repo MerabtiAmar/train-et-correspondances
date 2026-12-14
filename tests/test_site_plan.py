@@ -485,7 +485,14 @@ def test_booking_time_model_features_match_python_and_fall_back_when_disabled(tm
         ],
     }
     # one tree: busy station (rate > 0.15) -> raw 0 (p = 0.5), else raw -2; identity calibration
-    tree = {"f": 5, "t": 0.15, "d": True, "m": "None", "l": {"v": -2}, "r": {"v": 0}}
+    tree = {
+        "f": pm.FEATURES.index("station"),
+        "t": 0.15,
+        "d": True,
+        "m": "None",
+        "l": {"v": -2},
+        "r": {"v": 0},
+    }
     model = {"enabled": True, "features": pm.FEATURES, "gap_range": [5, 30], "rates": rates,
              "trees": [tree], "calibration": {"x": [0, 1], "y": [0, 1]}}  # fmt: skip
     out = node(
@@ -505,7 +512,7 @@ const out = { f: input.features.map((k) => f[k]), on: [on.source, on.risk], off:
         features=pm.FEATURES,
     )
     assert out["f"] == [py[k] for k in pm.FEATURES]  # same numbers in the browser and in Python
-    assert out["f"][:5] == [12.0, 9.0, 3, 120.0, 42.0]
+    assert out["f"][:4] == [12.0, 9.0, 120.0, 42.0]  # gap, hour, run_a, run_b
     assert out["on"] == ["model", 0.5]
     assert out["off"] == ["history", 0.23]  # rate table: TER, 12 min
     assert out["longGap"] == 30  # gaps beyond the training range are clamped
