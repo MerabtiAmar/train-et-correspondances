@@ -18,8 +18,10 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
 
 ## Next
 1. Usability tests over the holidays (docs/interviews/); visits in Cloudflare Web Analytics.
-2. Watch modeles.html (holidays from 12-19); next model lever = information known at booking
-   (weather forecasts, announced strikes, school holidays). Later: pages per train, .ics, IDFM RT.
+2. Watch modeles.html (holidays from 12-19). Weather forecasts tested 12-14 (Open-Meteo, D-2):
+   real effect (gusts >= 70 km/h x1.7 on late 15 min) but no held-out gain, not deployed; redo
+   on a full winter (Jan-Feb 2027). Strikes: no structured source beyond the alerts (12-24 h).
+   Later: school holidays effect, pages per train, .ics, IDFM RT.
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
   page uses the LCEN anonymity option (owner may prefer a name).
