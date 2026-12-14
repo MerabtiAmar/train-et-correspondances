@@ -16,8 +16,8 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
 - nightly `nightly-model` (03:41 + 10:17 UTC, skipped when no new archived day): monitor, retrain
   (28 d), timetables 3 d, punctuality + daily history, IDF crossings; push -> Cloudflare. pytest green.
 ## Next
-1. Owner: usability tests over the holidays (docs/interviews/); Google Search Console: add the
-   site (URL prefix), verify with an HTML file put in site/ (owner sends it), submit sitemap.xml.
+1. Owner: usability tests over the holidays (docs/interviews/). Google Search Console verified and
+   sitemap sent 12-14 (owner's account): check indexed train pages and queries from ~12-28.
 2. Watch modeles.html (holidays from 12-19). Weather D-2 (12-14): real effect, no held-out gain;
    redo Jan-Feb 2027. Strikes: alerts only. Later: holidays effect, monthly study (P4), IDFM RT.
 ## Open questions
