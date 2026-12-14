@@ -2,6 +2,7 @@
 // alerts and its punctuality at each station, then how it ended each of the last archived days.
 import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
+import { ALARM_MIN, calendar, googleLink, rideEvent, saveIcs } from "./ics.mjs";
 import { ALERTS_URL, decodeFeed, FEED_URL, prepare } from "./core.mjs";
 import { liveRun, parisMidnight } from "./plan.mjs";
 import { lookup, punctLine, punctSentence, shardOf, shares } from "./punctuality.mjs";
@@ -29,7 +30,7 @@ function el(tag, attrs = {}, ...children) {
 }
 const show = (id, ...nodes) => $(id).replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
 
-const state = { train: null, stations: {}, meta: null, punct: null, recent: null, tables: {}, days: [], day: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, timer: null };
+const state = { ride: { from: null, to: null }, train: null, stations: {}, meta: null, punct: null, recent: null, tables: {}, days: [], day: null, feed: null, feedAt: 0, alerts: null, alertsAt: 0, timer: null };
 const name = (uic) => state.stations[uic]?.[0] ?? `Gare ${uic}`;
 const today = () => ymd(nowS());
 
@@ -116,7 +117,8 @@ function stopRow(run, s, i, live) {
       ? el("div", { class: "s-punct", "data-tip": punctSentence(d, name(s.uic)) }, bar(d), punctLine(d), d.from === "category" ? " (moyenne de la catégorie)" : "")
       : "";
   }
-  return el("li", { class: `stop${ls?.skipped ? " skipped" : ""}` },
+  const mine = s.uic === state.ride.from || s.uic === state.ride.to;
+  return el("li", { class: `stop${ls?.skipped ? " skipped" : ""}${mine ? " mine" : ""}` },
     el("div", { class: "s-time" }, minText(t), dep, liveTag),
     el("div", { class: "s-rail" }),
     el("div", { class: "s-body" }, el("div", { class: "s-name" }, name(s.uic)), punct));
@@ -136,7 +138,39 @@ function runCard(run) {
     alerts.map(alertBox),
     el("ol", { class: "stops" }, run.stops.map((s, i) => stopRow(run, s, i, live))),
     el("p", { class: "muted small" }, "Sous chaque gare : sa ponctualité à l'arrivée ces 4 dernières semaines («\u00a015 min+\u00a0» : 15 min de retard ou plus, ou supprimé)."),
-    legend());
+    legend(),
+    calendarBox(run));
+}
+
+const tag = (run) => `${SHORT[run.category] ?? run.category} ${run.train}`;
+
+/** Add the ride to a calendar, from the boarding to the alighting station chosen (preset by the
+ *  journey that linked here): .ics file with an alarm, or Google Calendar. */
+function calendarBox(run) {
+  const n = run.stops.length;
+  const at = (uic, otherwise) => {
+    const k = run.stops.findIndex((s) => s.uic === uic);
+    return k >= 0 ? k : otherwise;
+  };
+  let from = Math.min(at(state.ride.from, 0), n - 2);
+  let to = at(state.ride.to, n - 1);
+  if (to <= from) to = n - 1;
+  const option = (k, sel, time) => el("option", { value: String(k), selected: k === sel }, `${name(run.stops[k].uic)} · ${minText(time(run.stops[k]))}`);
+  const pick = (key) => (e) => {
+    state.ride[key] = run.stops[Number(e.target.value)].uic;
+    if (key === "from" && at(state.ride.to, n - 1) <= Number(e.target.value)) state.ride.to = run.stops[n - 1].uic;
+    selectDay(state.day);
+  };
+  const event = () => ({ ...rideEvent(run, from, to, parisMidnight(run.day), { name, tag, base: location.origin }), alarmMin: ALARM_MIN });
+  return el("div", { class: "cal" },
+    el("h3", {}, "Ajouter à mon agenda"),
+    el("div", { class: "cal-row" },
+      el("label", {}, "Montée", el("select", { onchange: pick("from") }, run.stops.slice(0, n - 1).map((_, k) => option(k, from, depOf)))),
+      el("label", {}, "Descente", el("select", { onchange: pick("to") }, run.stops.map((_, k) => (k > from ? option(k, to, arrOf) : null))))),
+    el("div", { class: "cal-row" },
+      el("button", { type: "button", class: "chip", onclick: () => saveIcs(calendar([event()], nowS()), `train-${run.train}-${run.day}.ics`) }, "📅 Fichier agenda (.ics)"),
+      el("button", { type: "button", class: "chip", onclick: () => window.open(googleLink(event()), "_blank", "noopener") }, "Google Agenda")),
+    el("p", { class: "muted small" }, `Avec le lien vers cette page et un rappel ${ALARM_MIN} min avant le départ (.ics).`));
 }
 
 const tomorrow = () => nextDays(today(), 1)[0];
@@ -199,7 +233,9 @@ async function init() {
     if (n) location.search = `?n=${n}`;
     else $("status").textContent = "Entrez le numéro du train : des chiffres, par exemple 6611.";
   });
-  const n = trainNumberOf(new URLSearchParams(location.search).get("n"));
+  const params = new URLSearchParams(location.search);
+  const n = trainNumberOf(params.get("n"));
+  state.ride = { from: params.get("de"), to: params.get("a") };
   if (!n) return $("n").focus();
   state.train = n;
   $("n").value = n;
@@ -214,7 +250,9 @@ async function init() {
   }
   state.days = [today(), ...nextDays(today())];
   let first = null;
-  for (const d of state.days) {
+  const asked = params.get("j"); // the day of the journey that linked here
+  const order = state.days.includes(asked) ? [asked, ...state.days.filter((d) => d !== asked)] : state.days;
+  for (const d of order) {
     const runs = await runsFor(d);
     if (runs?.length) { first = d; break; }
   }

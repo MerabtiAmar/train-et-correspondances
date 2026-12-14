@@ -2,6 +2,7 @@ import { indexAlerts, tripAlerts } from "./alerts.mjs";
 import { startAnalytics } from "./analytics.mjs";
 import { ALERTS_URL, arrivalsAt, busiestStations, connections, decodeFeed, FEED_URL, prepare, runState } from "./core.mjs";
 import { lookup, pctText, punctBasis, punctLine, punctSentence, shardOf, shares } from "./punctuality.mjs";
+import { calendar, googleLink, journeyEvents, journeySummary, saveIcs, trainPage } from "./ics.mjs";
 import { accessLinks, assess, combineTimetables, expectedLoss, liveRun, loadTimetable, missedPlan, nearestStation, plan, reliabilityLabel, riskWords, searchStations, stationIndex, stationTransfers, withLinks } from "./plan.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -443,7 +444,7 @@ function journeyDetails(j, later, tl, now) {
     rows.push(el("div", { class: "tl-row tl-ride" },
       el("div", { class: "tl-time" }),
       el("div", { class: "tl-rail" }),
-      el("div", { class: "tl-body" }, el("strong", {}, el("a", { href: `train?n=${leg.trip.train}`, target: "_blank", rel: "noopener", title: "Horaires, retards et ponctualité de ce train" }, trainTag(leg.trip))),
+      el("div", { class: "tl-body" }, el("strong", {}, el("a", { href: trainPage(".", leg.trip, leg.from, leg.to), target: "_blank", rel: "noopener", title: "Horaires, retards et ponctualité de ce train" }, trainTag(leg.trip))),
         terminus !== b.uic ? ` direction ${stationName(terminus)}` : "", ` · ${duration(arr(b) - dep(a))}`,
         live?.cancelled ? el("span", { class: "high" }, " · supprimé") : live?.delay >= 1 ? el("span", { class: "mid" }, ` · en direct ${delayText(live.delay)}`) : "",
         tripAlerts(state.alerts, leg.trip).map(alertBox), punctBox(leg))));
@@ -499,11 +500,23 @@ function journeyDetails(j, later, tl, now) {
       loss.textContent = `Temps perdu en moyenne : ${total < 1 ? "moins d'1 min" : `${atLeast ? "au moins " : "≈ "}${duration(Math.round(total))}`}${why}.`;
     });
   }
+  if (j.legs.length) out.push(calendarRow(j, tl));
   if (j.legs.length > 1 && j.reliability < 0.75) {
     const safer = later.find((o) => o.legs.length <= 1 || o.reliability >= 0.9);
     if (safer) out.push(el("p", { class: "tip" }, `Plus sûr : le trajet de ${minText(safer.dep)} (arrivée ${minText(safer.arr)}, ${safer.legs.length <= 1 ? "sans correspondance" : `fiabilité ${Math.round(100 * safer.reliability)} %`}).`));
   }
   return out;
+}
+
+/** Add the journey to a calendar: an .ics file (one event per train, connections and links to
+ *  the train pages inside, alarm 30 min before) or a Google Calendar event for the whole trip. */
+function calendarRow(j, tl) {
+  const opts = { name: stationName, tag: trainTag, base: location.origin };
+  const events = () => journeyEvents(j, tl.midnight, opts);
+  const first = j.legs[0].trip;
+  return el("div", { class: "cal" },
+    el("button", { type: "button", class: "chip", onclick: () => saveIcs(calendar(events(), nowS()), `train-${first.train}-${first.day}.ics`) }, "📅 Ajouter à mon agenda (.ics)"),
+    el("button", { type: "button", class: "chip", onclick: () => window.open(googleLink(journeySummary(events(), j, opts)), "_blank", "noopener") }, "Google Agenda"));
 }
 
 // ---- recent trips --------------------------------------------------------------------------

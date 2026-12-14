@@ -12,14 +12,14 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   walks, IDF crossings from the IDFM GTFS, IDF-only stations; ADR 0008-0010); reliability per
   connection, plan B + time lost; live SNCF alerts; punctuality bar per ride; legal notice and
   privacy page `mentions.html`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015); page per
-  train `/train?n=` (stops, live, punctuality, 4 weeks day by day) + sitemap.xml (ADR 0017).
+  train `/train?n=` + sitemap.xml (ADR 0017); calendar export .ics / Google Agenda (ADR 0018).
 - nightly `nightly-model` (03:41 + 10:17 UTC, skipped when no new archived day): monitor, retrain
   (28 d), timetables 3 d, punctuality + daily history, IDF crossings; push -> Cloudflare. pytest green.
 ## Next
-1. Usability tests over the holidays (docs/interviews/); visits in Cloudflare Web Analytics.
-2. Watch modeles.html (holidays from 12-19). Weather D-2 forecasts (12-14): gusts >= 70 km/h
-   x1.7 late 15 min, no held-out gain, not deployed; redo on Jan-Feb 2027. Strikes: no source
-   beyond the alerts (12-24 h). Next build: .ics export; later holidays effect, IDFM RT.
+1. Owner: usability tests over the holidays (docs/interviews/); Google Search Console: add the
+   site (URL prefix), verify with an HTML file put in site/ (owner sends it), submit sitemap.xml.
+2. Watch modeles.html (holidays from 12-19). Weather D-2 (12-14): real effect, no held-out gain;
+   redo Jan-Feb 2027. Strikes: alerts only. Later: holidays effect, monthly study (P4), IDFM RT.
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
   page uses the LCEN anonymity option (owner may prefer a name).

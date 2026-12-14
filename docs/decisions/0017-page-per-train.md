@@ -28,4 +28,4 @@ the other trains of an old line follow the majority): train-level hits now equal
 
 ## Not done
 Per-day history at intermediate stations (the per-station shares cover it), prerendered HTML,
-.ics export (next step).
+calendar export: ADR 0018.

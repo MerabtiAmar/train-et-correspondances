@@ -84,7 +84,7 @@ const out = {
 
 def test_journeys_and_pages_link_the_train_page():
     ui = (SITE / "app" / "ui.mjs").read_text(encoding="utf-8")
-    assert "href: `train?n=${leg.trip.train}`" in ui
+    assert 'href: trainPage(".", leg.trip, leg.from, leg.to)' in ui and "calendarRow(j, tl)" in ui
     assert 'href="train"' in (SITE / "index.html").read_text(encoding="utf-8")
     page = (SITE / "train.html").read_text(encoding="utf-8")
     assert 'src="app/trainpage.mjs"' in page and 'href="mentions.html"' in page

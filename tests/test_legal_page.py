@@ -30,6 +30,7 @@ def test_legal_page_names_host_sources_and_what_is_stored():
         "stockage local",  # recent trips in localStorage (ui.mjs)
         "transport.data.gouv.fr",  # live feeds fetched by the browser
         "Cloudflare Web Analytics",
+        "Google Agenda",  # calendar link (ics.mjs): details sent to Google only on click
     ):
         assert needed in html, needed
     ui = (SITE / "app" / "ui.mjs").read_text(encoding="utf-8")
