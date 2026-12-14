@@ -2,13 +2,13 @@
 
 ## Status
 Collector in production since 2026-11-16 on its own VM `tc-collector` (`ssh tc-vm`); family VM
-`siwel-turn` off-limits. Daily archive on HF; all trains listed, labels are realised delays.
-Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
-- train delays: LightGBM +2-3 % vs B0 on 4 weeks (gate +10 % far) -> site shows descriptive
-  punctuality per train and arrival station (ADR 0016, ECE 1-2 pt held out);
-- connection risk: same-day model (reads SNCF alert text, ADR 0014; AUC 0.90-0.91 on unseen days);
-  booking-time model recency-weighted, relative gate (ADR 0012), no weekday feature since 12-14
-  (4-week review, docs/experiments/2026-12-14-four-week-review.md); monitoring modeles.html.
+`siwel-turn` off-limits. Daily archive on HF; P1 data gate met (TGV/IC 100 % labelled, 4 weeks).
+Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-review.md):
+- train delays: LightGBM +2-3 % vs B0 (gate +10 % far) -> site shows descriptive punctuality per
+  train and arrival station (ADR 0016, ECE 1-2 pt held out);
+- connections: same-day model reads SNCF alert text (ADR 0014, AUC 0.90-0.91 on unseen days);
+  booking-time model recency-weighted, relative gate (ADR 0012), no weekday feature since 12-14;
+  monitoring page modeles.html (ADR 0013).
 - **site (Cloudflare Worker `train-correspondances`, `site/`)**: RAPTOR (any number of changes,
   walks, IDF crossings from the IDFM GTFS, IDF-only stations; ADR 0008-0010); reliability per
   connection, plan B + time lost; live SNCF alerts; punctuality bar per ride; legal notice and
@@ -17,11 +17,9 @@ Modelling (`src/tc/learn/`, ADR 0006-0007/0011, docs/experiments/):
   (28 d), timetables 3 d, punctuality, IDF crossings; push -> Cloudflare. pytest green.
 
 ## Next
-1. Usability tests over the holidays (docs/interviews/); visits in the owner's Cloudflare
-   dashboard (Web Analytics), token in site/app/analytics.mjs.
-2. Watch modeles.html (holidays from 12-19). 4-week review done: P1 data gate met; train-delay
-   model stays descriptive; next lever = info known at booking (weather, strikes, holidays).
-3. Later: pages per train (SEO), .ics, IDFM real time once the site has users.
+1. Usability tests over the holidays (docs/interviews/); visits in Cloudflare Web Analytics.
+2. Watch modeles.html (holidays from 12-19); next model lever = information known at booking
+   (weather forecasts, announced strikes, school holidays). Later: pages per train, .ics, IDFM RT.
 
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
