@@ -16,10 +16,10 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
 - nightly `nightly-model` (skips days without new data): monitor, retrain, timetables, punctuality,
   IDF crossings; push -> Cloudflare. `tests.yml` on code pushes. pytest green (190).
 ## Next (goal since 12-17: present the project to SNCF for a junior data CDI)
-1. Done 12-17: owner's name on site, README in French for recruiters, CI badges. Need LinkedIn URL.
-2. Early January: study of December missed connections in SQL (stations, margins needed), on the
-   site + LinkedIn + reuse on transport.data.gouv.fr; then model report (6-8 weeks), one-page
-   project sheet, 10-min slides, demo video script, interview prep (owner must defend each choice).
+1. Done 12-17: name + LinkedIn on site/README, README for recruiters, CI badges. **Owner**: reboot
+   tc-collector from the Oracle Console before 2027-01-01 12:31 UTC (DEPLOY §11); then I check it.
+2. Early January: SQL study of December missed connections (site + LinkedIn + reuse on
+   transport.data.gouv.fr); then model report, project sheet, slides, demo video, interview prep.
 3. Owner: interviews (docs/interviews/); Search Console from ~12-28. Watch Fiabilité (holidays).
 ## Open questions
 - Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix.

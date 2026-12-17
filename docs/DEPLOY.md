@@ -188,3 +188,20 @@ dc logs --tail 20
 | `upload failed` | dépôt inexistant, jeton sans droit d'écriture, ou réseau : les fichiers sont gardés, nouvel essai toutes les heures |
 | `disk cap exceeded` | rien n'est supprimé tant que ce n'est pas envoyé ; réglez d'abord l'envoi. Les échantillons bruts sont mis en pause en attendant |
 | conteneur `unhealthy` | `dc logs --tail 100` ; la boucle est bloquée ou arrêtée, copiez-moi les lignes `ERROR` |
+
+## 11. Mail Oracle « Reboot Scheduled » (maintenance du matériel)
+
+Oracle peut prévenir que le matériel sous la VM est instable et prévoir de la déplacer à une date
+(« Action Required By »). Faites-le vous-même avant cette date, pour choisir le moment :
+
+1. Évitez 2 h 30 – 4 h 30 (heure de Paris) : c'est l'envoi de la nuit vers Hugging Face.
+2. Console Oracle → **Compute → Instances** → `tc-collector` → menu **Actions (⋯)** → **Reboot** →
+   **Reboot instance** (redémarrage normal, sans « Force »). Pour une VM standard, ce redémarrage
+   lancé depuis la console déplace la VM sur un matériel sain. Un `sudo reboot` dans la VM ne la
+   déplace pas.
+3. Quelques minutes de coupure. L'adresse IP, le disque et les données sont gardés ; le collecteur
+   écrit ses données sur disque avant l'arrêt, et Docker le relance tout seul au démarrage.
+4. Vérifiez : onglet **Maintenance** de l'instance vide (champ « Maintenance reboot » effacé), puis
+   `ssh tc-vm 'uptime -p; docker ps'` → `tc-collector … (healthy)`.
+
+Source : [documentation Oracle, maintenance des instances](https://docs.oracle.com/en-us/iaas/Content/Compute/References/infrastructure-maintenance.htm).

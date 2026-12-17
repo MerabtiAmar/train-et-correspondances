@@ -11,7 +11,7 @@ collectés chaque jour depuis le 16 novembre 2026. Il dit aussi ce qui se passe 
 [Fiabilité des prévisions](https://train-correspondances.merabtiamar91.workers.dev/modeles) ·
 [Données ouvertes (Hugging Face)](https://huggingface.co/datasets/AmarMerabti/train-correspondances-gtfs-rt)
 
-Conçu et réalisé par **Amar Merabti**, data scientist. Projet indépendant, non affilié à la SNCF.
+Conçu et réalisé par **Amar Merabti**, data scientist ([profil LinkedIn](https://www.linkedin.com/in/amar-merabti-48938a338/)). Projet indépendant, non affilié à la SNCF.
 
 | Un trajet avec correspondance | Un train par son numéro |
 |---|---|
