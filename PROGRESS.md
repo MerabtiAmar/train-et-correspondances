@@ -13,13 +13,13 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   privacy page `mentions`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015); page per
   train `/train?n=` + sitemap.xml (ADR 0017); .ics / Google Agenda (ADR 0018); design overhaul
   (ADR 0019, docs/DESIGN.md); search by city + « Où le trouver ? » train number guide (ADR 0020).
-- nightly `nightly-model` (03:41 + 10:17 UTC, skips days without new data): monitor, retrain, 3 d
-  timetables, punctuality, IDF crossings; push -> Cloudflare. pytest green (190).
-## Next
-1. Owner: usability tests over the holidays (docs/interviews/). Google Search Console verified and
-   sitemap sent 12-14 (owner's account): check indexed train pages and queries from ~12-28.
-2. Watch the Fiabilité page (holidays from 12-19). Weather D-2 (12-14): real effect, no held-out gain;
-   redo Jan-Feb 2027. Strikes: alerts only. Later: holidays effect, monthly study (P4), IDFM RT.
+- nightly `nightly-model` (skips days without new data): monitor, retrain, timetables, punctuality,
+  IDF crossings; push -> Cloudflare. `tests.yml` on code pushes. pytest green (190).
+## Next (goal since 12-17: present the project to SNCF for a junior data CDI)
+1. Done 12-17: owner's name on site, README in French for recruiters, CI badges. Need LinkedIn URL.
+2. Early January: study of December missed connections in SQL (stations, margins needed), on the
+   site + LinkedIn + reuse on transport.data.gouv.fr; then model report (6-8 weeks), one-page
+   project sheet, 10-min slides, demo video script, interview prep (owner must defend each choice).
+3. Owner: interviews (docs/interviews/); Search Console from ~12-28. Watch Fiabilité (holidays).
 ## Open questions
-- Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix; legal
-  page uses the LCEN anonymity option (owner may prefer a name).
+- Collector memory 462/768 MB (watch); HF token scope; workers.dev shows e-mail prefix.

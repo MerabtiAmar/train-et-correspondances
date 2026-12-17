@@ -63,7 +63,8 @@ export function punctLine(d) {
   return `à l'heure ${freq(s.ok)}${worst >= 0.095 ? ` · gros retard ou supprimé ${freq(worst)}` : ""}`;
 }
 
-const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+// "2 petits retards", "2 gros retards": every word agrees, words ending in s or x stay as they are
+const plural = (n, words) => `${n} ${n > 1 ? words.split(" ").map((w) => (/[sx]$/.test(w) ? w : `${w}s`)).join(" ") : words}`;
 
 /** Caption of the dots: "Sur 10 arrivées à Metz : 7 à l'heure, 1 petit retard, 2 gros retards."
  *  plus cancellations too rare for a dot. */

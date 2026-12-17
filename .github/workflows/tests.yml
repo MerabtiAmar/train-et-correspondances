@@ -1,0 +1,31 @@
+# Tests and lint on every change of the code (not on the nightly data pushes).
+name: tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["site/model/**", "site/geo/**", "site/sitemap.xml", "**.md"]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.18"
+      - name: Install
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests (Python, and the site's JavaScript run with node)
+        run: uv run pytest -q

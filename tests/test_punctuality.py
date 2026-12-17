@@ -141,7 +141,8 @@ const unknown = P.lookup(meta, shards, "424242", "87000002", "Train TER");
 const out = { known, unknown, none: P.lookup(meta, shards, "424242", "87000002", "Bus"), line: P.punctLine(known),
   sentence: P.punctSentence(known, "Gare B"), basis: P.punctBasis(known), fallback: P.punctBasis(unknown),
   tenths: P.tenths(known), shares: P.shares(known),
-  freq: [0.97, 0.68, 0.12, 0.04, 0.015, 0.002].map(P.freq), oneIn: [0.043, 0.015, 0.3].map(P.oneIn) };""",
+  freq: [0.97, 0.68, 0.12, 0.04, 0.015, 0.002].map(P.freq), oneIn: [0.043, 0.015, 0.3].map(P.oneIn),
+  plural: P.punctSentence({ p: [0.6, 0.2, 0.2, 0, 0, 0], n: 20, from: "train" }, "X") };""",
         {"meta": str(model / "punctuality.json"), "shard": str(model / "punctuality" / f"{100 % pu.SHARDS}.json")},
         tmp_path,
     )  # fmt: skip
@@ -170,6 +171,7 @@ const out = { known, unknown, none: P.lookup(meta, shards, "424242", "87000002",
         "très rarement",
     ]
     assert out["oneIn"][:2] == [25, 75]
+    assert out["plural"] == "Sur 10 arrivées à X : 6 à l'heure, 2 petits retards, 2 gros retards."
 
 
 def test_recent_tells_how_each_train_ended_each_day():
