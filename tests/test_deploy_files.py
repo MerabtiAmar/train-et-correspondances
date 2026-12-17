@@ -117,11 +117,27 @@ def test_oci_script_only_creates_one_always_free_vm():
     assert "PRIVATE KEY" not in text
 
 
-def test_oci_script_syntax():
+START_SH = ROOT / "scripts" / "oci_start_vm.sh"
+
+
+def test_oci_start_script_only_starts_the_collector_vm():
+    text = START_SH.read_text(encoding="utf-8")
+    assert b"\r\n" not in START_SH.read_bytes()
+    code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    actions = re.findall(r"--action (\w+)", code)
+    assert actions == ["START"], actions  # never STOP, RESET or SOFTRESET
+    assert not re.search(r"\b(terminate|update|delete|--force)\b", code)
+    assert "NAME=tc-collector" in code and "siwel" not in code
+    assert not re.search(r"ocid1\.", text)  # finds the VM by name, no id in the repo
+    assert not re.search(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text)
+
+
+@pytest.mark.parametrize("script", [OCI_SH, START_SH], ids=["create", "start"])
+def test_oci_script_syntax(script):
     bash = _git_bash()
     if bash is None:
         pytest.skip("bash not available")
-    res = subprocess.run([bash, "-n", str(OCI_SH)], capture_output=True, text=True)
+    res = subprocess.run([bash, "-n", str(script)], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
 
 

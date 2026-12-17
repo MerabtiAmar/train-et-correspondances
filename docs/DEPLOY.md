@@ -203,5 +203,13 @@ Oracle peut prévenir que le matériel sous la VM est instable et prévoir de la
    écrit ses données sur disque avant l'arrêt, et Docker le relance tout seul au démarrage.
 4. Vérifiez : onglet **Maintenance** de l'instance vide (champ « Maintenance reboot » effacé), puis
    `ssh tc-vm 'uptime -p; docker ps'` → `tc-collector … (healthy)`.
+5. Si **Start** est refusé (« Too many requests for the tenant », erreur 429, ou manque de place),
+   ne cliquez pas en boucle : dans Cloud Shell (région Marseille), collez
+   `curl -fsSL https://raw.githubusercontent.com/MerabtiAmar/train-et-correspondances/main/scripts/oci_start_vm.sh | bash`.
+   Il redemande le démarrage toutes les 3 min pendant 2 h au plus, s'arrête dès que la VM tourne,
+   n'envoie que « START » à `tc-collector` et peut être relancé sans risque.
+
+Vu le 2026-12-17 : un « Reboot » depuis la console n'a rien fait (pas de redémarrage, maintenance
+toujours prévue) et « Stop » puis « Start » a été refusé par Oracle (429) pendant un moment.
 
 Source : [documentation Oracle, maintenance des instances](https://docs.oracle.com/en-us/iaas/Content/Compute/References/infrastructure-maintenance.htm).
