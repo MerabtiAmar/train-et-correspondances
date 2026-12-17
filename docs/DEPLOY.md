@@ -210,6 +210,11 @@ Oracle peut prévenir que le matériel sous la VM est instable et prévoir de la
    n'envoie que « START » à `tc-collector` et peut être relancé sans risque.
 
 Vu le 2026-12-17 : un « Reboot » depuis la console n'a rien fait (pas de redémarrage, maintenance
-toujours prévue) et « Stop » puis « Start » a été refusé par Oracle (429) pendant un moment.
+toujours prévue) ; après « Stop », « Start » a été refusé (429), puis « Out of host capacity » : plus
+de place libre pour les VM gratuites E2.1.Micro à Marseille. Le domaine de panne d'une E2.1.Micro ne
+peut pas être changé ([doc Oracle](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/edit-fault-domain.htm)) :
+il faut réessayer jusqu'à ce qu'une place se libère (pour un essai plus long :
+`curl … | TRIES=150 WAIT=300 bash`). **Ne supprimez jamais (Terminate) la VM** : les données pas
+encore envoyées sur Hugging Face sont sur son disque.
 
 Source : [documentation Oracle, maintenance des instances](https://docs.oracle.com/en-us/iaas/Content/Compute/References/infrastructure-maintenance.htm).

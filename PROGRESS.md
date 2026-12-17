@@ -13,11 +13,11 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   privacy page `mentions`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015); page per
   train `/train?n=` + sitemap.xml (ADR 0017); .ics / Google Agenda (ADR 0018); design overhaul
   (ADR 0019, docs/DESIGN.md); search by city + « Où le trouver ? » train number guide (ADR 0020).
-- nightly `nightly-model` (skips days without new data): monitor, retrain, timetables, punctuality,
-  IDF crossings; push -> Cloudflare. `tests.yml` on code pushes. pytest green (190).
+- nightly `nightly-model`: monitor, retrain, timetables, punctuality, IDF crossings -> Cloudflare.
 ## Next (goal since 12-17: present the project to SNCF for a junior data CDI)
-1. Done 12-17: name + LinkedIn on site/README, README for recruiters, CI badges. **Owner**: reboot
-   tc-collector from the Oracle Console before 2027-01-01 12:31 UTC (DEPLOY §11); then I check it.
+1. Done 12-17: name + LinkedIn on site/README, README for recruiters, CI badges. **VM DOWN** since
+   12-17 19:40 UTC (Oracle maintenance stop, restart refused "Out of host capacity"): owner retries
+   with scripts/oci_start_vm.sh in Cloud Shell (DEPLOY §11). When up: check collector + upload.
 2. Early January: SQL study of December missed connections (site + LinkedIn + reuse on
    transport.data.gouv.fr); then model report, project sheet, slides, demo video, interview prep.
 3. Owner: interviews (docs/interviews/); Search Console from ~12-28. Watch Fiabilité (holidays).
