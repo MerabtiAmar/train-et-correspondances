@@ -132,7 +132,28 @@ def test_oci_start_script_only_starts_the_collector_vm():
     assert not re.search(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text)
 
 
-@pytest.mark.parametrize("script", [OCI_SH, START_SH], ids=["create", "start"])
+STOPGAP_SH = ROOT / "scripts" / "stopgap_collect.sh"
+STOPGAP_WF = ROOT / ".github" / "workflows" / "stopgap-collector.yml"
+
+
+def test_stopgap_never_uploads_and_never_drops_the_last_save():
+    code = STOPGAP_SH.read_text(encoding="utf-8")
+    assert b"\r\n" not in STOPGAP_SH.read_bytes()
+    assert 'export HF_TOKEN="" HF_REPO=""' in code  # dry run: no Hugging Face upload
+    save = code.split("save() {", 1)[1].split("\n}\n", 1)[0]
+    assert save.index("release upload") < save.index("delete-asset")  # delete only after upload
+    assert '[ "$a" = "$name" ] ||' in save
+    assert "--clobber" not in code
+    restore = code.split("last_saved=$(assets", 1)[1].split('echo "restored', 1)[0]
+    assert restore.count("|| exit 1") == 2  # a failed download or untar stops the run
+    wf = STOPGAP_WF.read_text(encoding="utf-8")
+    assert "cancel-in-progress: false" in wf and "group: stopgap-collector" in wf
+    assert "bash scripts/stopgap_collect.sh" in wf
+
+
+@pytest.mark.parametrize(
+    "script", [OCI_SH, START_SH, STOPGAP_SH], ids=["create", "start", "stopgap"]
+)
 def test_oci_script_syntax(script):
     bash = _git_bash()
     if bash is None:

@@ -15,9 +15,9 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   (ADR 0019, docs/DESIGN.md); search by city + « Où le trouver ? » train number guide (ADR 0020).
 - nightly `nightly-model`: monitor, retrain, timetables, punctuality, IDF crossings -> Cloudflare.
 ## Next (goal since 12-17: present the project to SNCF for a junior data CDI)
-1. Done 12-17: name + LinkedIn on site/README, README for recruiters, CI badges. **VM DOWN** since
-   12-17 19:40 UTC (Oracle maintenance stop, restart refused "Out of host capacity"): owner retries
-   with scripts/oci_start_vm.sh in Cloud Shell (DEPLOY §11). When up: check collector + upload.
+1. **VM DOWN** since 12-17 19:40 UTC (stopped for Oracle maintenance, start refused "Out of host
+   capacity"; ~43 h lost). Since 12-19: stopgap collector on GitHub Actions (ADR 0021, release
+   `stopgap-data`). When the VM is back: move saved days to its data/, upload, remove the stopgap.
 2. Early January: SQL study of December missed connections (site + LinkedIn + reuse on
    transport.data.gouv.fr); then model report, project sheet, slides, demo video, interview prep.
 3. Owner: interviews (docs/interviews/); Search Console from ~12-28. Watch Fiabilité (holidays).

@@ -1,0 +1,37 @@
+# STOPGAP (2026-12-19): the Oracle VM tc-collector cannot start ("Out of host capacity"), so the
+# collector runs here, one ~5.5 h job at a time; data/ is saved to the release "stopgap-data".
+# Remove this file and scripts/stopgap_collect.sh once the VM collects again (ADR 0021).
+name: stopgap-collector
+
+on:
+  schedule:
+    - cron: "23 * * * *" # hourly: with the concurrency group, the next run waits for this one
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [".github/workflows/stopgap-collector.yml", "scripts/stopgap_collect.sh"]
+
+concurrency:
+  group: stopgap-collector
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.18"
+      - name: Install
+        run: uv sync --frozen
+      - name: Collect (data saved to the stopgap-data release every 15 min)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_MINUTES: "330"
+        run: bash scripts/stopgap_collect.sh
