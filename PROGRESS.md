@@ -12,12 +12,12 @@ Modelling (`src/tc/learn/`, docs/experiments/, review: 2026-12-14-four-week-revi
   privacy page `mentions`; Cloudflare Web Analytics on since 2026-12-11 (ADR 0015); page per
   train `/train?n=` + sitemap.xml (ADR 0017); .ics / Google Agenda (ADR 0018); design overhaul
   (ADR 0019, docs/DESIGN.md); search by city + « Où le trouver ? » train number guide (ADR 0020).
-- nightly `nightly-model`: retrain, timetables, punctuality -> Cloudflare; no new data on HF since 12-16.
+- nightly `nightly-model`: retrain, timetables, punctuality -> Cloudflare.
 ## Next (goal since 12-17: present the project to SNCF for a junior data CDI)
-1. **Collector on `siwel-turn` since 12-27** (`ssh siwel-vm`, ADR 0022), days 12-19..12-27 loaded from
-   the stopgap, dry run until the owner sets a new HF token (`vm.sh configure`). Then: check 12-19..12-26
-   on HF, nightly model, retire the GitHub stopgap (ADR 0021) after a first good night. tc-collector
-   is stopped (no capacity) and holds the only copy of 12-17: never terminate it.
+1. **Collector on `siwel-turn` since 12-27** (`ssh siwel-vm`, ADR 0022); 12-19..12-26 uploaded to HF
+   (89 % of polls; 12-17 and 12-18 missing). Next: check the first night (12-27 on HF, nightly model),
+   then retire the GitHub stopgap (ADR 0021: workflow, script, release). tc-collector is stopped and
+   holds the only copy of 12-17 (recoverable by attaching its disk to siwel-turn): never terminate it.
 2. Early January: SQL study of December missed connections (site + LinkedIn + reuse on
    transport.data.gouv.fr); then model report, project sheet, slides, demo video, interview prep.
 3. Owner: interviews (docs/interviews/); Search Console from ~12-28. Watch Fiabilité (holidays).
