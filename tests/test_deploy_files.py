@@ -149,6 +149,9 @@ def test_stopgap_never_uploads_and_never_drops_the_last_save():
     wf = STOPGAP_WF.read_text(encoding="utf-8")
     assert "cancel-in-progress: false" in wf and "group: stopgap-collector" in wf
     assert "bash scripts/stopgap_collect.sh" in wf
+    chain = wf.split("bash scripts/stopgap_collect.sh", 1)[1]  # next run queued last
+    assert "gh workflow run stopgap-collector.yml" in chain and "actions: write" in wf
+    assert "always()" not in wf  # never after a failure: no restart loop
 
 
 @pytest.mark.parametrize(

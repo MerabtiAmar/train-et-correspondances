@@ -5,7 +5,7 @@ name: stopgap-collector
 
 on:
   schedule:
-    - cron: "23 * * * *" # hourly: with the concurrency group, the next run waits for this one
+    - cron: "23 * * * *" # safety net only: GitHub starts it up to 3 h late (see last step)
   workflow_dispatch: {}
   push:
     branches: [main]
@@ -16,7 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: write # the stopgap-data release
+  actions: write # start the next run
 
 jobs:
   collect:
@@ -35,3 +36,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_MINUTES: "330"
         run: bash scripts/stopgap_collect.sh
+      # Only after a success, so a broken collector cannot restart itself in a loop. The new run
+      # waits in the concurrency group until this one ends.
+      - name: Queue the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run stopgap-collector.yml --ref main

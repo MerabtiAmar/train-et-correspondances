@@ -11,8 +11,9 @@ Lesson: never stop an Always Free VM to "move" it; let Oracle's own migration ru
 
 ## Decision
 Run the unchanged collector (`python -m tc`, dry run) on GitHub Actions, free for public repos:
-`.github/workflows/stopgap-collector.yml` starts a 330 min job hourly; a concurrency group keeps
-one job at a time and queues the next, so gaps are a few minutes every ~5.5 h.
+`.github/workflows/stopgap-collector.yml` runs 330 min jobs, one at a time (concurrency group).
+Measured 12-20 to 12-26: the hourly schedule alone fired up to 3 h late, 4 464 of 5 040 polls done
+(89 %, 78 % on the worst day). Since 12-27 each successful job queues the next one itself.
 `scripts/stopgap_collect.sh` saves `data/` (with `.state`) as an asset of the pre-release
 `stopgap-data` every 15 min and restores it at the next start; the collector resumes the current
 hour file. Release assets, not git commits: no push events (no Cloudflare builds), no history bloat.
