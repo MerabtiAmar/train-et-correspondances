@@ -87,12 +87,12 @@ def test_vm_script_is_lf_and_only_drives_its_own_compose_project():
                       "crontab", "HF_TOKEN\")\"\n"):  # fmt: skip
         assert forbidden not in code, forbidden
     assert 'echo "$v"' not in code and "printf '%s' \"$v\"" not in code  # token never printed
-    # system changes live only in prepare(), which first refuses the family VM
+    # system changes live only in prepare(), which first refuses while calls are active
     prepare = code.split("\nprepare() {", 1)[1].split("\n}\n", 1)[0]
-    assert prepare.index("family_vm") < prepare.index("apt-get")
+    assert prepare.index("calls_active") < prepare.index("apt-get")
     outside = code.replace(prepare, "")
     assert "apt-get" not in outside and "systemctl enable" not in outside
-    assert "family_vm" in code.split("\ncheck_prereqs() {", 1)[1].split("\n}\n", 1)[0]
+    assert "calls_active" in code.split("\ncheck_prereqs() {", 1)[1].split("\n}\n", 1)[0]
 
 
 OCI_SH = ROOT / "scripts" / "oci_create_vm.sh"
@@ -171,6 +171,22 @@ def test_vm_script_syntax():
         pytest.skip("bash not available")
     res = subprocess.run([bash, "-n", str(VM_SH)], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize(
+    ("verb", "unit", "refused"),
+    [("none", "none", False), ("is-active", "coturn", True), ("is-enabled", "siwel-push", True)],
+)
+def test_vm_script_refuses_only_while_the_calls_are_on(verb, unit, refused):
+    bash = _git_bash()
+    if bash is None:
+        pytest.skip("bash not available")
+    fake = f'systemctl() {{ [ "$1" = "{verb}" ] && [ "$3" = "{unit}" ]; }}'
+    script = (
+        f'source "{VM_SH.as_posix()}"; {fake}; if calls_active; then echo yes; else echo no; fi'
+    )
+    res = subprocess.run([bash, "-c", script], capture_output=True, text=True)
+    assert res.stdout.strip() == ("yes" if refused else "no"), res.stderr
 
 
 def test_vm_script_set_env_replaces_values_without_printing_them(tmp_path):

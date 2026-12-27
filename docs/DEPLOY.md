@@ -10,9 +10,11 @@ alias dc='docker compose -f docker/compose.yaml'   # à retaper après chaque re
 
 ## 0. Méthode rapide (recommandée)
 
-**Le collecteur a sa propre VM** (`tc-collector`), jamais la VM des appels familiaux `siwel-turn`
-(1 Go de RAM, coturn). `scripts/vm.sh` refuse d'ailleurs de s'installer sur une VM qui fait tourner
-coturn ou siwel.
+**Depuis le 2026-12-27, le collecteur tourne sur l'ancienne VM des appels, `siwel-turn`** (`ssh siwel-vm`,
+ADR 0022) : `tc-collector` est bloquée, faute de place chez Oracle. Les appels sont arrêtés, leurs fichiers
+sont gardés. `scripts/vm.sh` refuse de s'installer si coturn ou siwel-push sont actifs (1 Go de RAM).
+Pour remettre les appels : `bash scripts/vm.sh stop`, puis `sudo systemctl enable --now coturn siwel-push`.
+**N'arrêtez jamais une VM gratuite depuis la console** : elle peut ne plus redémarrer (section 11).
 
 1. Créer la VM, une seule fois : dans **Oracle Cloud Shell** (console Oracle, icône `>_`), coller
    ```bash

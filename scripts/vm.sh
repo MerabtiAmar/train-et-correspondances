@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Collector helper for the dedicated collector VM:  bash scripts/vm.sh <command>
-#   prepare    one-time system setup of the DEDICATED VM: Docker, swap (refused on the family VM)
+#   prepare    one-time system setup of the VM: Docker, swap (refused while siwel calls are active)
 #   install    checks, .env questions, build, start, wait until healthy, safety checks
 #   status     health, caps, ports, disk use, last important log lines
 #   configure  change contact e-mail / HF dataset / HF token, then restart
@@ -25,15 +25,22 @@ usage() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
 
-family_vm() { # the owner's family-call VM must never host the collector
-  systemctl list-unit-files 2>/dev/null | grep -Eq '^(coturn|siwel-push)\.service' ||
-    [ "$(hostname)" = "siwel-turn" ]
+# The collector and the owner's call server do not fit together in 1 GB of RAM. The calls were
+# retired on 2026-12-27 (ADR 0022): refuse only if one of their services is on again.
+calls_active() {
+  local s
+  for s in coturn siwel-push; do
+    if systemctl is-active --quiet "$s" 2>/dev/null || systemctl is-enabled --quiet "$s" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 prepare() {
   say "Préparation de la VM dédiée au collecteur"
-  if family_vm; then
-    die "cette VM héberge l'application familiale (coturn / siwel) : le collecteur n'a rien à y faire."
+  if calls_active; then
+    die "les appels siwel (coturn / siwel-push) sont actifs sur cette VM : arrêtez-les d'abord."
   fi
   # shellcheck disable=SC1091
   . /etc/os-release
@@ -152,8 +159,8 @@ list_ports() {
 
 check_prereqs() {
   say "Vérifications (lecture seule)"
-  if family_vm; then
-    die "cette VM héberge l'application familiale (coturn / siwel) : installez le collecteur sur sa VM dédiée."
+  if calls_active; then
+    die "les appels siwel (coturn / siwel-push) sont actifs sur cette VM : arrêtez-les d'abord."
   fi
   if [ "$(hostname)" = "cloudshell" ] || [ -n "${OCI_CLI_CLOUD_SHELL:-}" ]; then
     die "vous êtes dans Oracle Cloud Shell (le terminal du navigateur), pas sur la VM. Connectez-vous d'abord à la VM (ssh), puis relancez ce script là-bas."
